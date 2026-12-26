@@ -1,0 +1,265 @@
+{
+  "items": [
+    {
+      "id": "16141022405675369717",
+      "name": "Rubat Artifice Bonded Attachment",
+      "iconUrl": "https://swtorfiles.jedipedia.net/icons/52/arc_combo1.png",
+      "quality": 3,
+      "level": 16,
+      "categoryId": 13,
+      "subcategoryId": 15,
+      "vendor": 15,
+      "fqn": "itm.gen.artifice.combo_mat.grade1",
+      "itemLevel": 16,
+      "rating": 38,
+      "description": null,
+      "grade": null,
+      "kind": null,
+      "detailUrl": null
+    },
+    {
+      "id": "16141076485409472590",
+      "name": "Fibrous Nylite Solution",
+      "iconUrl": "https://swtorfiles.jedipedia.net/icons/52/vialofmysteryliquid.png",
+      "quality": 2,
+      "level": 10,
+      "categoryId": 13,
+      "subcategoryId": 17,
+      "vendor": 1,
+      "fqn": "itm.mat.craft.supplement.rawsynth.standard.vendor_02a",
+      "itemLevel": null,
+      "rating": null,
+      "description": null,
+      "grade": null,
+      "kind": null,
+      "detailUrl": null
+    },
+    {
+      "id": "16140976697550459755",
+      "name": "Lost Artifact Fragment",
+      "iconUrl": "https://swtorfiles.jedipedia.net/icons/52/genericstonetablet.png",
+      "quality": 3,
+      "level": 13,
+      "categoryId": 13,
+      "subcategoryId": 11,
+      "vendor": 1,
+      "fqn": "itm.mat.craft.arc.urn.premium.harvest_02a",
+      "itemLevel": null,
+      "rating": null,
+      "description": null,
+      "grade": null,
+      "kind": null,
+      "detailUrl": null
+    },
+    {
+      "id": "16141160493895562186",
+      "name": "Rubat Crystal",
+      "iconUrl": "https://swtorfiles.jedipedia.net/icons/52/smallclearcrystal.png",
+      "quality": 3,
+      "level": 10,
+      "categoryId": 13,
+      "subcategoryId": 11,
+      "vendor": 1,
+      "fqn": "itm.mat.craft.arc.crystal.premium.harvest_02a_clear",
+      "itemLevel": null,
+      "rating": null,
+      "description": "Grade 1 Power Crystal.",
+      "grade": 1,
+      "kind": "Power Crystal",
+      "detailUrl": "https://swtor.jedipedia.net/en/itm/rubat-crystal"
+    }
+  ],
+  "quotes": [
+    {
+      "itemId": "16141022405675369717",
+      "serverId": "star-forge",
+      "asOf": 1798279200000,
+      "listing": {
+        "units": 1367,
+        "lowest": 9000,
+        "market": 1348,
+        "changedAt": 1798279200000
+      },
+      "sold7d": 1516,
+      "median7d": 1348,
+      "sold30d": 5024,
+      "median30d": 1348,
+      "lastSoldAt": 1798232400000,
+      "lastMedian": 8995
+    },
+    {
+      "itemId": "16141076485409472590",
+      "serverId": "star-forge",
+      "asOf": 1798279200000,
+      "listing": {
+        "units": 16013,
+        "lowest": 104,
+        "market": 127,
+        "changedAt": 1798279200000
+      },
+      "sold7d": 18956,
+      "median7d": 119,
+      "sold30d": 48999,
+      "median30d": 125,
+      "lastSoldAt": 1798261200000,
+      "lastMedian": 98
+    },
+    {
+      "itemId": "16140976697550459755",
+      "serverId": "star-forge",
+      "asOf": 1798279200000,
+      "listing": {
+        "units": 97,
+        "lowest": 400,
+        "market": 649,
+        "changedAt": 1798279200000
+      },
+      "sold7d": 12120,
+      "median7d": 649,
+      "sold30d": 48129,
+      "median30d": 649,
+      "lastSoldAt": 1798261200000,
+      "lastMedian": 499
+    },
+    {
+      "itemId": "16141160493895562186",
+      "serverId": "star-forge",
+      "asOf": 1798279200000,
+      "listing": {
+        "units": 473,
+        "lowest": 900,
+        "market": 539,
+        "changedAt": 1798279200000
+      },
+      "sold7d": 11050,
+      "median7d": 539,
+      "sold30d": 54453,
+      "median30d": 539,
+      "lastSoldAt": 1798261200000,
+      "lastMedian": 440
+    }
+  ],
+  "allServers": {
+    "itemId": "16141022405675369717",
+    "fqn": null,
+    "units": 1743,
+    "lowest": 898,
+    "lowestServerId": "darth-malgus",
+    "highest": 100000,
+    "market": 1919,
+    "sold7d": 2153,
+    "median7d": 1348,
+    "sold30d": 6551,
+    "median30d": 1348
+  },
+  "recipe": {
+    "id": "16140989087351238696",
+    "skillId": "artifice",
+    "name": "Rubat Artifice Bonded Attachment",
+    "fqn": "schem.gen.artifice.combo_mat.grade1",
+    "skillLevel": 1,
+    "ranks": {
+      "yellow": 10,
+      "green": 80,
+      "grey": 160
+    },
+    "timeMs": 48000,
+    "deprecated": false,
+    "output": {
+      "itemId": "16141022405675369717",
+      "quantity": 1
+    },
+    "materials": [
+      {
+        "itemId": "16141076485409472590",
+        "quantity": 2
+      },
+      {
+        "itemId": "16140976697550459755",
+        "quantity": 2
+      },
+      {
+        "itemId": "16141160493895562186",
+        "quantity": 2
+      }
+    ],
+    "sources": [
+      {
+        "type": "starter"
+      },
+      {
+        "type": "trainer",
+        "cost": null,
+        "packages": [
+          "pkg.profession_trainer.artifice_base"
+        ]
+      }
+    ]
+  },
+  "mission": {
+    "id": "16141081200530778183",
+    "skillId": "archaeology",
+    "name": "Sea Caves of Iskalon",
+    "fqn": "schem.mission.archaeology.premium.tier2_1000",
+    "skillLevel": 1,
+    "ranks": {
+      "yellow": 20,
+      "green": 40,
+      "grey": 60
+    },
+    "timeMs": 144000,
+    "deprecated": false,
+    "description": "Dropping sea levels on Iskalon have revealed long-hidden caves, once occupied centuries ago. Send your companion to investigate.",
+    "grade": 1,
+    "tier": 2,
+    "cost": 80,
+    "rewardText": "Moderate Yield: Grade 1 Power Crystals",
+    "factionId": "12696229786511462488",
+    "unlockable": false,
+    "discoveryItemIds": [],
+    "alignment": {
+      "light": null,
+      "dark": null,
+      "lightCritical": null,
+      "darkCritical": null
+    },
+    "packages": {
+      "success": [
+        {
+          "packageId": "1575432734675270899",
+          "weight": 100,
+          "text": "<<1>> successfully completed the assignment and has returned."
+        }
+      ],
+      "critical": [
+        {
+          "packageId": "11090765272704036693",
+          "weight": 100,
+          "text": "<<1>> has completed the assignment with extraordinary skill, and returned with a bonus reward!"
+        }
+      ]
+    },
+    "drops": {
+      "normal": [
+        {
+          "itemId": "16141160493895562186",
+          "amount": "2",
+          "percent": "100%",
+          "minQuantity": 2,
+          "maxQuantity": 2,
+          "dropProbability": 1
+        }
+      ],
+      "exceptional": [
+        {
+          "itemId": "16141160493895562186",
+          "amount": "4",
+          "percent": "100%",
+          "minQuantity": 4,
+          "maxQuantity": 4,
+          "dropProbability": 1
+        }
+      ]
+    }
+  }
+}
