@@ -3,8 +3,6 @@ import { Button } from "./components/Button";
 import { Checkbox } from "./components/Checkbox";
 import { Choice } from "./components/Choice";
 import { Input } from "./components/Input";
-import { Header } from "./components/Header";
-import { LanguageSelector, type Language } from "./components/LanguageSelector";
 import { TradeTable, type TradeItem } from "./components/TradeTable";
 
 const items: TradeItem[] = [
@@ -409,7 +407,6 @@ const categories = [
 ];
 
 function App() {
-  const [language, setLanguage] = useState<Language>("EN");
   const [server, setServer] = useState<string | null>(null);
   const [selectedServers, setSelectedServers] = useState<string[]>([]);
   const [category, setCategory] = useState<string | null>(null);
@@ -419,22 +416,6 @@ function App() {
   const [sold, setSold] = useState(false);
 
   return (
-    <>
-      <Header
-        left={
-          <h1 className="text-[clamp(0.875rem,2.4vw,1.7rem)] leading-tight uppercase text-[#d9f4ff]">
-            Galactic Trade Network <span className="text-[#70e4bd]">Profit</span>
-          </h1>
-        }
-        right={
-          <>
-            <span className="text-sm whitespace-nowrap text-[#93b5cd]">
-              Patch <strong className="text-[#d3efff]">8.0.0c</strong>
-            </span>
-            <LanguageSelector value={language} onChange={setLanguage} />
-          </>
-        }
-      />
       <main className="flex flex-wrap items-end gap-4 p-8">
         <Choice
           label="Server"
@@ -496,7 +477,6 @@ function App() {
         <Button>Download CSV</Button>
         <TradeTable items={items} />
       </main>
-    </>
   );
 }
 
