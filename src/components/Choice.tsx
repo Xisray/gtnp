@@ -1,11 +1,8 @@
-import { useId, useRef, type KeyboardEvent } from 'react'
+import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { ClearButton } from './ClearButton'
-
-type ChoiceOption = {
-  value: string
-  label: string
-  disabled?: boolean
-}
+import { ChoiceItem } from './ChoiceItem'
+import { ScrollArea } from './ScrollArea'
+import { branchSelection, choiceLabels, initialBranches, type ChoiceOption } from './choiceOptions'
 
 type ChoiceProps = {
   label: string
@@ -24,12 +21,30 @@ export function Choice(props: ChoiceProps) {
   const anchor = `--choice-${id.replace(/[^a-zA-Z0-9_-]/g, '')}`
   const trigger = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLDivElement>(null)
-  const selected = props.multichoice ? props.value : props.value === null ? [] : [props.value]
-  const labels = options.filter(option => selected.includes(option.value)).map(option => option.label)
+  const tree = options.some(option => option.subitems?.length)
+  const selection = props.multichoice && tree ? branchSelection(options, props.value) : undefined
+  const selected = selection?.selected ?? (props.multichoice ? props.value : props.value === null ? [] : [props.value])
+  const labels = choiceLabels(options, selected, !!selection)
   const hasSelection = labels.length > 0
+  const [expanded, setExpanded] = useState(() => initialBranches(options, selected))
+
+  function toggleBranch(value: string) {
+    setExpanded(current => {
+      const next = new Set(current)
+      if (next.has(value)) next.delete(value)
+      else next.add(value)
+      return next
+    })
+  }
 
   function choose(value: string) {
     if (props.multichoice) {
+      if (selection) {
+        const next = branchSelection(options, selected, value)
+        if (next.expand.size) setExpanded(current => new Set([...current, ...next.expand]))
+        props.onChange(next.selected)
+        return
+      }
       props.onChange(props.value.includes(value)
         ? props.value.filter(item => item !== value)
         : [...props.value, value])
@@ -48,9 +63,15 @@ export function Choice(props: ChoiceProps) {
   }
 
   function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
-    const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled'))
+    const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[tabindex="-1"]'))
     const index = items.findIndex(item => item === event.target)
-    let target: HTMLButtonElement | undefined
+    let target: HTMLElement | undefined
+    if (tree && event.key === 'ArrowRight' && !event.defaultPrevented) {
+      target = items[index]?.querySelector<HTMLElement>('[role="group"] > [tabindex="-1"]') ?? undefined
+    }
+    if (tree && event.key === 'ArrowLeft' && !event.defaultPrevented) {
+      target = items[index]?.parentElement?.closest<HTMLElement>('[role="treeitem"]') ?? undefined
+    }
     if (event.key === 'ArrowDown') target = items[(index + 1) % items.length]
     if (event.key === 'ArrowUp') target = items[(index - 1 + items.length) % items.length]
     if (event.key === 'Home') target = items[0]
@@ -72,7 +93,7 @@ export function Choice(props: ChoiceProps) {
         type="button"
         disabled={disabled}
         popoverTarget={`${id}-list`}
-        aria-haspopup="listbox"
+        aria-haspopup={tree ? 'tree' : 'listbox'}
         aria-labelledby={`${id}-label ${id}-value`}
         style={{ anchorName: anchor }}
         onKeyDown={event => {
@@ -114,45 +135,34 @@ export function Choice(props: ChoiceProps) {
         id={`${id}-list`}
         ref={list}
         popover="auto"
-        role="listbox"
+        role={tree ? 'tree' : 'listbox'}
         aria-labelledby={`${id}-label`}
         aria-multiselectable={props.multichoice}
         onKeyDown={moveFocus}
         onToggle={event => {
           if (event.newState !== 'open') return
           const menu = event.currentTarget
-          const active = menu.querySelector<HTMLButtonElement>('button:enabled[aria-selected="true"]')
-            ?? menu.querySelector<HTMLButtonElement>('button:enabled')
+          const active = menu.querySelector<HTMLElement>('[tabindex="-1"][aria-selected="true"], [tabindex="-1"][aria-checked="true"]')
+            ?? menu.querySelector<HTMLElement>('[tabindex="-1"]')
           active?.focus()
         }}
         style={{ positionAnchor: anchor, positionTryFallbacks: 'flip-block, flip-inline' }}
-        className="fixed inset-auto top-[anchor(bottom)] left-[anchor(left)] m-0 max-h-[260px] w-[anchor-size(width)] max-w-[100vw] overflow-y-auto overscroll-contain rounded border border-[#3a9ec2] bg-[linear-gradient(180deg,#000c16f0,#000e18e8)] p-[3px] text-[13px] leading-[1.2] font-semibold text-[#7cd7ef] shadow-[inset_0_0_0_1px_#073c57,0_0_3px_#25addebf,0_4px_8px_#000000a6]"
+        className="fixed inset-auto top-[anchor(bottom)] left-[anchor(left)] m-0 w-[anchor-size(width)] max-w-[100vw] overflow-hidden rounded border border-[#3a9ec2] bg-[linear-gradient(180deg,#000c16f0,#000e18e8)] p-[3px] text-[13px] leading-[1.2] font-semibold text-[#7cd7ef] shadow-[inset_0_0_0_1px_#073c57,0_0_3px_#25addebf,0_4px_8px_#000000a6]"
       >
-        {options.map(option => (
-          <button
-            key={option.value}
-            type="button"
-            role="option"
-            aria-selected={selected.includes(option.value)}
-            disabled={option.disabled}
-            tabIndex={-1}
-            onClick={() => choose(option.value)}
-            className="
-              relative block w-full cursor-pointer rounded-xs py-1 pr-2 pl-[17px]
-              text-left wrap-anywhere text-shadow-[0_1px_1px_#000]
-              aria-selected:text-[#ffd050] aria-selected:text-shadow-[0_0_3px_#ffd05080]
-              disabled:cursor-not-allowed disabled:opacity-35 focus-visible:outline-none
-              [&:enabled:is(:hover,:focus-visible)]:text-[#ddf6ff]
-              [&:enabled:is(:hover,:focus-visible)]:bg-[linear-gradient(180deg,#226c9959,#79cbfaa6_40%,#357bb28c_65%,#052f4c4d)]
-              [&:enabled:is(:hover,:focus-visible)]:shadow-[inset_0_1px_2px_#86deff59,inset_0_-1px_2px_#3099d666]
-            "
-          >
-            {selected.includes(option.value) && (
-              <span aria-hidden="true" className="absolute top-1/2 left-1.5 size-[5px] -translate-y-1/2 rounded-full bg-[#ffd050] shadow-[0_0_3px_#ffd050cc]" />
-            )}
-            {option.label}
-          </button>
-        ))}
+        <ScrollArea axis="vertical" className="max-h-[252px]">
+          {options.map(option => (
+            <ChoiceItem
+              key={option.value}
+              option={option}
+              selected={selected}
+              partial={selection?.partial}
+              expanded={expanded}
+              toggleBranch={toggleBranch}
+              choose={choose}
+              tree={tree}
+            />
+          ))}
+        </ScrollArea>
       </div>
       {hasSelection && !disabled && (
         <ClearButton label={label} onClick={clear} className="col-start-2 row-start-2 my-px" />
