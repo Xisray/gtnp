@@ -89,6 +89,104 @@
     font-family: var(--font-display);
   }
 
+  @media (forced-colors: none) {
+    html:has(.page-scroll-rail:not([hidden])) {
+      scrollbar-width: none;
+    }
+
+    html:has(.page-scroll-rail:not([hidden]))::-webkit-scrollbar {
+      display: none;
+    }
+
+    @supports not selector(::-webkit-scrollbar) {
+      * {
+        scrollbar-width: thin;
+        scrollbar-color: #79cee6 #00101b;
+      }
+    }
+
+    ::-webkit-scrollbar {
+      width: 14px;
+      height: 14px;
+    }
+
+    ::-webkit-scrollbar-corner {
+      background: #000710;
+    }
+
+    :root {
+      --scroll-track-outline: inset 0 0 0 1px #164565, inset 0 0 3px #0e3853;
+      --scroll-ends: #b6edff99, #83d6f04d 2px, transparent 5px,
+        transparent calc(100% - 5px), #83d6f04d calc(100% - 2px), #b6edff99;
+      --scroll-shine: #185d83, #6cc3df 1px, #8bdaf0 2.5px, #6bc1de 48%,
+        #55aecf 53%, #7fcde5 78%, #a4e7fb calc(100% - 1px), #1f7da8;
+      --scroll-thumb:
+        linear-gradient(180deg, var(--scroll-ends)),
+        linear-gradient(90deg, var(--scroll-shine));
+      --scroll-glow: inset 0 0 0 1px #0e6694, inset 0 0 3px #1585ac, 0 0 2px #007cca;
+      --scroll-hover: inset 0 0 0 1px #42c9f8, inset 0 0 3px #87dbf6, 0 0 3px #008ee5;
+      --scroll-press: inset 0 0 0 1px #0a466b, inset 0 0 4px #003d63, 0 0 2px #006db0;
+    }
+
+    .scroll-rail {
+      border-radius: 7px;
+      background: #000c16;
+      box-shadow: var(--scroll-track-outline);
+    }
+
+    .scroll-thumb::before {
+      content: "";
+      position: absolute;
+      inset: 1px;
+      border-radius: 6px;
+      background: var(--scroll-thumb);
+      box-shadow: var(--scroll-glow);
+    }
+
+    .scroll-rail[data-axis="horizontal"] {
+      --scroll-thumb:
+        linear-gradient(90deg, var(--scroll-ends)),
+        linear-gradient(180deg, var(--scroll-shine));
+    }
+
+    .scroll-thumb:hover::before {
+      box-shadow: var(--scroll-hover);
+    }
+
+    .scroll-rail:active .scroll-thumb::before {
+      box-shadow: var(--scroll-press);
+    }
+
+    ::-webkit-scrollbar-track {
+      border-radius: 7px;
+      background: #000c16;
+      box-shadow: var(--scroll-track-outline);
+    }
+
+    ::-webkit-scrollbar-thumb {
+      min-width: 25px;
+      min-height: 25px;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      background: var(--scroll-thumb) padding-box;
+      box-shadow: var(--scroll-glow);
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      box-shadow: var(--scroll-hover);
+    }
+
+    ::-webkit-scrollbar-thumb:horizontal {
+      background:
+        linear-gradient(90deg, var(--scroll-ends)) padding-box,
+        linear-gradient(180deg, var(--scroll-shine)) padding-box;
+    }
+
+    ::-webkit-scrollbar-thumb:active {
+      box-shadow: var(--scroll-press);
+    }
+  }
+
   @media (any-hover: hover) and (any-pointer: fine) and (forced-colors: none) {
     :root {
       --cursor-default: url("/cursors/default.ico") 8 3, default;
