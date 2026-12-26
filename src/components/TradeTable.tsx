@@ -1,4 +1,7 @@
+import { useState } from 'react'
 import { Table, type TableColumn } from './Table/Table'
+import { DetailedTooltip } from './DetailedTooltip'
+import { MarketDialog } from './MarketDialog'
 
 export type TradeItem = {
   name: string
@@ -37,21 +40,44 @@ function priceColumn(
   }
 }
 
-const columns: TableColumn<TradeItem>[] = [
-  {
+function itemColumn(open: (item: TradeItem) => void): TableColumn<TradeItem> {
+  return {
     key: 'name',
     label: 'Item',
     width: 'min(22rem, 40vw)',
     render: item => (
-      <span
-        title={item.name}
-        className="block max-w-[40vw] truncate"
-        style={{ color: qualityColors[item.quality] }}
+      <DetailedTooltip
+        className="max-w-[40vw] align-middle"
+        header={<span style={{ color: qualityColors[item.quality] }}>{item.name}</span>}
+        body={
+          <>
+            <span className="block">{item.category}</span>
+            <span className="mt-[2.4px] block capitalize">{item.quality}</span>
+            <span className="mt-2.5 block text-[#efbc55]">
+              Units on offer: {formatNumber.format(item.units)}
+            </span>
+            <span className="block text-[#efbc55]">
+              Lowest price: {formatNumber.format(item.lowest)} ¤
+            </span>
+          </>
+        }
+        footer={
+          <>
+            <span className="text-[10pt] text-[#a2c5d8]">Sell value</span>
+            <span className="tabular-nums text-[#63f578]">{formatNumber.format(item.vendor)} ¤</span>
+          </>
+        }
       >
-        {item.name}
-      </span>
+        <button type="button" onClick={() => open(item)} aria-haspopup="dialog"
+          className="truncate hover:underline focus-visible:underline" style={{ color: qualityColors[item.quality] }}>
+          {item.name}
+        </button>
+      </DetailedTooltip>
     ),
-  },
+  }
+}
+
+const columns: TableColumn<TradeItem>[] = [
   { key: 'category', label: 'Category', width: '12.5rem' },
   {
     key: 'units', label: 'Units', numeric: true, width: '6rem',
@@ -82,13 +108,19 @@ const columns: TableColumn<TradeItem>[] = [
 ]
 
 export function TradeTable({ items }: { items: TradeItem[] }) {
+  const [selected, setSelected] = useState<TradeItem | null>(null)
   return (
-    <Table
-      label="Galactic Trade Network"
-      rows={items}
-      columns={columns}
-      rowKey={item => item.name}
-      initialSort={{ key: 'sold30d', direction: 'descending' }}
-    />
+    <>
+      <Table
+        label="Galactic Trade Network"
+        rows={items}
+        columns={[itemColumn(setSelected), ...columns]}
+        rowKey={item => item.name}
+        initialSort={{ key: 'sold30d', direction: 'descending' }}
+      />
+      {selected && (
+        <MarketDialog item={selected} color={qualityColors[selected.quality]} onClose={() => setSelected(null)} />
+      )}
+    </>
   )
 }

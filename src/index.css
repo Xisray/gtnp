@@ -85,6 +85,10 @@
     min-height: 100vh;
   }
 
+  html:has(dialog:modal) {
+    overflow: hidden;
+  }
+
   h1, h2, h3, h4, h5, h6 {
     font-family: var(--font-display);
   }
@@ -192,6 +196,7 @@
       --cursor-default: url("/cursors/default.ico") 8 3, default;
       --cursor-pointer: url("/cursors/pointer.ico") 13 1, pointer;
       --cursor-text: url("/cursors/text.png") 16 16, text;
+      --cursor-crosshair: url("/cursors/crosshair.png") 16 16, crosshair;
       cursor: var(--cursor-default);
     }
 
@@ -226,5 +231,9 @@
 
   .cursor-text {
     cursor: var(--cursor-text, text);
+  }
+
+  .cursor-crosshair {
+    cursor: var(--cursor-crosshair, crosshair);
   }
 }
