@@ -2,7 +2,13 @@ import { keys, labels, type Key, type TradeItem } from './columns.ts'
 import type { Data, Product, indexCrew } from './data'
 export type Order = { key: Key; direction: 'ascending' | 'descending' }
 export const rangeKeys = [
+  'lowest',
   'market',
+  'ratio',
+  'median7d',
+  'median30d',
+  'lastMedian',
+  'grade',
   'units',
   'sold7d',
   'sold30d',
@@ -72,14 +78,14 @@ export function filters(search: string, single: boolean, skills: string[]) {
     .map((key) => {
       function read(side: 'min' | 'max') {
         const value = params.get(rangeParam(key, side)) ?? ''
-        const signed = /^(buy|own)/.test(key)
+        const signed = key === 'ratio' || /^(buy|own)/.test(key)
         return /^-?\d+(\.\d+)?$/.test(value) && Number.isFinite(+value) && (signed || +value >= 0)
           ? +value
           : null
       }
       return {
         key,
-        label: key === 'market' ? 'Price' : labels[key],
+        label: key === 'lowest' ? 'Price (Lowest)' : key === 'ratio' ? 'VS Market (%)' : labels[key],
         min: read('min'),
         max: read('max'),
       }

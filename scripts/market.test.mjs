@@ -91,19 +91,21 @@ test('Match any selected profession across active recipes and missions', () => {
   assert.ok(filters('?skills=archaeology', true, skills).matches(row))
 })
 
-test('Price filters Market only and removed parameters never restrict results', () => {
-  const f = filters(
-    '?marketMin=100&marketMax=200&min=300&quality=4&listed=1&used=artifice&gradeMin=2&vendorMax=0',
-    true,
-    ['artifice'],
-  )
-  assert.equal(f.count, 1)
-  assert.equal(f.ranges.length, 8)
-  assert.equal(f.ranges[0].label, 'Price')
-  assert.ok(f.matches({ market: 100, lowest: 5 }))
-  assert.ok(!f.matches({ market: null, lowest: 150 }))
-  assert.ok(!f.matches({ market: 201, lowest: 150 }))
-  assert.equal(filters('', false, []).ranges.length, 4)
+test('Price uses Lowest independently of Market, with signed percentage bounds', () => {
+  const f = filters('?lowestMax=80&marketMin=100&ratioMin=-25&ratioMax=-20', true, [])
+  assert.equal(f.count, 3)
+  assert.ok(f.matches({ lowest: 80, market: 100, ratio: -20 }))
+  assert.ok(!f.matches({ lowest: 81, market: 100, ratio: -20 }))
+  assert.ok(!f.matches({ lowest: 80, market: 99, ratio: -20 }))
+  assert.ok(!f.matches({ lowest: 80, market: 120, ratio: -33 }))
+})
+test('Grade and median ranges require data, Last median only applies per server', () => {
+  for (const key of ['median7d', 'median30d', 'lastMedian', 'grade']) {
+    const f = filters('?' + key + 'Min=2&' + key + 'Max=5', true, [])
+    assert.ok(f.matches({ [key]: 5 }))
+    for (const v of [null, 1, 6]) assert.ok(!f.matches({ [key]: v }))
+  }
+  assert.ok(filters('?lastMedianMin=10', false, []).matches({ lastMedian: null }))
 })
 
 test('Material types and acquisition skills use the whole FQN', () => {

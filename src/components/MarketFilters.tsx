@@ -28,7 +28,7 @@ export function RangeField({ range, update }: { range: Filters['ranges'][number]
             <Input
               type="number"
               step="any"
-              min={/^(buy|own)/.test(key) ? undefined : 0}
+              min={key === 'ratio' || /^(buy|own)/.test(key) ? undefined : 0}
               aria-invalid={invalid}
               aria-label={label + ' ' + side}
               placeholder={side}
@@ -39,9 +39,23 @@ export function RangeField({ range, update }: { range: Filters['ranges'][number]
           </Fragment>
         ))}
       </div>
+      {key === 'ratio' && (
+        <div className="mt-1 flex justify-between text-xs tabular-nums">
+          <span className="text-[#75eab0]">−20% below</span>
+          <span>0% at market</span>
+          <span className="text-[#ff9285]">+20% above</span>
+        </div>
+      )}
     </fieldset>
   )
 }
+
+const sections = [
+  ['Listing', ['lowest', 'market', 'ratio', 'units']],
+  ['Sales history', ['sold7d', 'sold30d', 'median7d', 'median30d', 'lastMedian']],
+  ['Item', ['grade']],
+  ['Profit', ['buyUnit', 'buyHour', 'ownUnit', 'ownHour']],
+] as const
 
 export function MarketFilters({
   value,
@@ -81,10 +95,20 @@ export function MarketFilters({
       </Button>
       {expanded && (
         <Modal title="More filters" width="43rem" onClose={() => setExpanded(false)}>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {value.ranges.map((range) => (
-              <RangeField key={range.key} range={range} update={update} />
-            ))}
+          <div className="space-y-3">
+            {sections.map(([title, fields]) => {
+              const ranges = fields.flatMap((field) => value.ranges.filter((r) => r.key === field))
+              return ranges.length > 0 && (
+                <section key={title} className="rounded-md border border-[#195473] bg-[#00101ed9] p-3">
+                  <h3 className="mb-2 border-b border-[#164d6e] pb-1 font-bold text-[#ffce69]">{title}</h3>
+                  <div className="grid items-start gap-3 sm:grid-cols-2">
+                    {ranges.map((range) => (
+                      <RangeField key={range.key} range={range} update={update} />
+                    ))}
+                  </div>
+                </section>
+              )
+            })}
           </div>
           <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#164d6e] pt-3">
             <strong className="mr-auto text-[#ffce69]">{count.toLocaleString('en-US')} items</strong>
