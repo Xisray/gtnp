@@ -295,3 +295,13 @@ test('Shared drops are pooled before rounding across nested crafts', () => {
   book.rows.get(id).market = 1
   assert.ok(potential(id, book, settings, 'self-supply', root).hour.profit < 0)
 })
+test('one mission run tracks distinct yields and keeps blanks separate from zero drops', () => {
+  const m = { drops: { normal: [] } }
+  const note = { runs: [
+    { outcome: 'normal', rewards: [{ itemId: '1', quantity: 3 }, { itemId: '2', quantity: 8 }] },
+    { outcome: 'normal', rewards: [{ itemId: '1', quantity: 0 }] },
+  ] }
+  assert.equal(expected(m, '1', note).units, 1.5)
+  assert.equal(expected(m, '2', note).units, 8)
+  assert.equal(expected(m, '2', note).count, 1)
+})

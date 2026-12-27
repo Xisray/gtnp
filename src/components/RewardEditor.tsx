@@ -71,8 +71,13 @@ export function RewardEditor({ ctx, m, close }: { ctx: Context; m: Mission; clos
   const note = settings.notes[m.id]
   const [duration, setDuration] = useState(note?.timeMs ? formatDuration(note.timeMs) : '')
   const [error, setError] = useState('')
+  const known = new Set([
+    item.id,
+    ...(m.drops?.normal ?? []).map(d => d.itemId),
+    ...(note?.runs ?? []).flatMap(run => run.outcome === 'normal' ? run.rewards.map(x => x.itemId) : []),
+  ])
   function newRun(): Draft {
-    return { id: crypto.randomUUID(), outcome: 'normal', rewards: [{ itemId: item.id, value: '' }] }
+    return { id: crypto.randomUUID(), outcome: 'normal', rewards: Array.from(known, itemId => ({ itemId, value: '' })) }
   }
   const [runs, set] = useState<Draft[]>(() => {
     const saved = note?.runs
@@ -150,7 +155,7 @@ export function RewardEditor({ ctx, m, close }: { ctx: Context; m: Mission; clos
           )}
         </div>
         <p className="text-[#bfdaeb]">
-          Record one normal success per run. Enter <strong className="text-white">0</strong> if the item
+          Enter all rewards from one normal success together. Enter <strong className="text-white">0</strong> if the item
           didn’t drop. Leave unknown quantities blank.
         </p>
         {runs.map((r, i) => {
@@ -176,8 +181,8 @@ export function RewardEditor({ ctx, m, close }: { ctx: Context; m: Mission; clos
                 }
                 return (
                   <div
-                    key={j}
-                    className="grid items-center gap-3 border-b border-[#16364c] p-3 sm:grid-cols-[minmax(0,1fr)_8rem]"
+                    key={row.itemId + j}
+                    className="grid items-center gap-3 border-b border-[#16364c] p-3 grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_8rem_auto]"
                   >
                     <RewardItem
                       data={data}
@@ -190,6 +195,7 @@ export function RewardEditor({ ctx, m, close }: { ctx: Context; m: Mission; clos
                       }
                     />
                     <Input
+                      className="max-sm:col-start-1 max-sm:row-start-2"
                       label="Received"
                       type="number"
                       min={0}
@@ -197,21 +203,31 @@ export function RewardEditor({ ctx, m, close }: { ctx: Context; m: Mission; clos
                       placeholder="Quantity"
                       onChange={(value) => update({ value })}
                     />
+                    <Button aria-label={'Remove reward ' + (j + 1) + ' from run ' + (i + 1)}
+                      className="text-red-200 max-sm:col-start-2 max-sm:row-start-1"
+                      onClick={() => change({ rewards: r.rewards.filter(x => x !== row) })}>×</Button>
                     {row.value !== '' && !validReward(d, Number(row.value)) && (
-                      <p className="text-[13px] text-[#ffce69] sm:col-span-2">
+                      <p className="text-[13px] text-[#ffce69] col-span-full">
                         Excluded from estimates · Outside the published normal rewards.
                       </p>
                     )}
                   </div>
                 )
               })}
+              <div className="flex flex-wrap gap-2 p-2">
+                {[...known].filter(id => !r.rewards.some(x => x.itemId === id)).map(id => (
+                  <Button key={id} onClick={() => change({ rewards: [...r.rewards, { itemId: id, value: '' }] })}>
+                    + {data.products.get(id)?.name ?? id}
+                  </Button>
+                ))}
               <button
                 type="button"
                 className="px-3 py-2 text-[#6cdafa] hover:underline"
                 onClick={() => change({ rewards: [...r.rewards, { itemId: '', value: '' }] })}
               >
-                + Add another reward
+                + Search other rewards
               </button>
+              </div>
             </div>
           )
         })}
