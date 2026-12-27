@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useLevels } from './useLevels'
 import { MarketFilters } from './components/MarketFilters'
 import { compareRows, filters, marketParams, professions, readSort, sortEqualWeight, type Order } from './marketView'
+import { Income } from './components/Income'
 import { Button } from './components/Button'
 import { Checkbox } from './components/Checkbox'
 import { Choice } from './components/Choice'
@@ -169,6 +170,97 @@ function Market({ data }: { data: Data }) {
     return equalWeight ? sortEqualWeight(filtered, order) : filtered.sort(compareRows(order))
   }, [rows, cats, query, selection, order, equalWeight])
   const product = products.get(id)
+  const income = id === 'income'
+  const market = !income && (
+    <>
+      <div className="flex min-h-0 shrink-0 flex-wrap items-end gap-2 overflow-y-auto [max-height:max(4rem,calc(100dvh-17rem))] max-sm:gap-1.5 max-sm:text-xs max-sm:[&_button:not([role])]:px-1.5 max-sm:[max-height:58dvh]">
+        {data.errors.length > 0 && (
+          <div role="alert" className="w-full text-amber-300">
+            Partial data · {data.errors.join(', ')} <Button onClick={() => location.reload()}>Retry</Button>
+          </div>
+        )}
+        <Choice
+          className="w-44 max-sm:w-[calc(50%-4px)]"
+          label="Server"
+          options={books.map(({ server }) => ({ value: server.id, label: server.name }))}
+          placeholder="All servers"
+          value={book?.server.id ?? null}
+          onChange={(server) => update({ server })}
+        />
+        <Choice
+          multichoice
+          label="Category"
+          placeholder="All categories"
+          className="w-52 max-sm:w-[calc(50%-4px)]"
+          options={categories}
+          value={cats ? cats.split(',') : []}
+          onChange={(v) => update({ category: v.join(',') })}
+        />
+        <Input
+          label="Filter"
+          placeholder="Search items"
+          clearable
+          value={get('q')}
+          onChange={(q) => update({ q }, true)}
+          className="w-48 max-sm:w-[calc(50%-4px)]"
+        />
+        <Input label="Companions" type="number" min={1} placeholder="∞" clearable
+          className="w-32" value={companions ?? ''}
+          onChange={v => {
+            if (!v || (Number.isSafeInteger(+v) && +v > 0)) changeCrew(v ? +v : undefined)
+          }} />
+        <MarketFilters
+          value={selection} skills={crew.skills} update={update} count={sorted.length}
+          levels={levels} saveLevels={saveLevels}
+        />
+        <Button onClick={() => navigate(base)}>Clear filters</Button>
+        {!book && pendingSort && (
+          <p className="self-center text-xs">Select a server to sort by {labels[pendingSort]}.</p>
+        )}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <Checkbox label="Multi-sort" checked={multi} onChange={setMulti} />
+          <Presets
+            view={{ search: url.search, multi, hidden, columnOrder }}
+            apply={(preset) => {
+              changeColumns(preset.columnOrder)
+              changeHidden(preset.hidden)
+              setMulti(preset.multi)
+              update(presetValues(preset.search))
+            }}
+          />
+          <ColumnPicker
+            single={single}
+            order={columnOrder}
+            onReorder={changeColumns}
+            hidden={hidden}
+            onChange={changeHidden}
+          />
+          <Button aria-label="Download CSV" disabled={!sorted.length} onClick={() => csv(sorted, fields)}>
+            <span className="max-sm:sr-only">Download </span>CSV
+          </Button>
+        </div>
+        {(multi || equalWeight || order.length > 1 || order.some((o) => hidden.includes(o.key))) && (
+          <SortBar
+            order={order}
+            setOrder={setOrder}
+            multi={multi}
+            equalWeight={equalWeight}
+            setEqualWeight={(equal) => update({ sortMode: equal ? 'equal' : null })}
+          />
+        )}
+      </div>
+      <TradeTable
+        rows={sorted}
+        open={open}
+        fields={fields}
+        multi={multi}
+        equalWeight={equalWeight}
+        single={single}
+        sort={order}
+        setSort={(next) => setOrder(next as Order[])}
+      />
+    </>
+  )
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
       <main className="flex min-h-0 flex-1 flex-col gap-2 p-3 text-sm text-[#b2eaff] max-sm:gap-1.5 md:p-6">
@@ -189,94 +281,23 @@ function Market({ data }: { data: Data }) {
             Patch <strong className="text-[#d3efff]">{crew.patch}</strong>
           </span>
         </div>
-        <div className="flex min-h-0 shrink-0 flex-wrap items-end gap-2 overflow-y-auto [max-height:max(4rem,calc(100dvh-17rem))] max-sm:gap-1.5 max-sm:text-xs max-sm:[&_button:not([role])]:px-1.5 max-sm:[max-height:58dvh]">
-          {data.errors.length > 0 && (
-            <div role="alert" className="w-full text-amber-300">
-              Partial data · {data.errors.join(', ')} <Button onClick={() => location.reload()}>Retry</Button>
-            </div>
-          )}
-          <Choice
-            className="w-44 max-sm:w-[calc(50%-4px)]"
-            label="Server"
-            options={books.map(({ server }) => ({ value: server.id, label: server.name }))}
-            placeholder="All servers"
-            value={book?.server.id ?? null}
-            onChange={(server) => update({ server })}
-          />
-          <Choice
-            multichoice
-            label="Category"
-            placeholder="All categories"
-            className="w-52 max-sm:w-[calc(50%-4px)]"
-            options={categories}
-            value={cats ? cats.split(',') : []}
-            onChange={(v) => update({ category: v.join(',') })}
-          />
-          <Input
-            label="Filter"
-            placeholder="Search items"
-            clearable
-            value={get('q')}
-            onChange={(q) => update({ q }, true)}
-            className="w-48 max-sm:w-[calc(50%-4px)]"
-          />
-          <Input label="Companions" type="number" min={1} placeholder="∞" clearable
-            className="w-32" value={companions ?? ''}
-            onChange={v => {
-              if (!v || (Number.isSafeInteger(+v) && +v > 0)) changeCrew(v ? +v : undefined)
-            }} />
-          <MarketFilters
-            value={selection} skills={crew.skills} update={update} count={sorted.length}
-            levels={levels} saveLevels={saveLevels}
-          />
-          <Button onClick={() => navigate(base)}>Clear filters</Button>
-          {!book && pendingSort && (
-            <p className="self-center text-xs">Select a server to sort by {labels[pendingSort]}.</p>
-          )}
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <Checkbox label="Multi-sort" checked={multi} onChange={setMulti} />
-            <Presets
-              view={{ search: url.search, multi, hidden, columnOrder }}
-              apply={(preset) => {
-                changeColumns(preset.columnOrder)
-                changeHidden(preset.hidden)
-                setMulti(preset.multi)
-                update(presetValues(preset.search))
+        <nav aria-label="Trade network" className="flex shrink-0 gap-5 border-b border-[#164d6e]">
+          {['', 'income'].map(path => (
+            <a key={path} href={base + path + url.search}
+              aria-current={path === (income ? 'income' : '') ? 'page' : undefined}
+              onClick={event => {
+                if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return
+                event.preventDefault()
+                if (path !== id) open(path)
               }}
-            />
-            <ColumnPicker
-              single={single}
-              order={columnOrder}
-              onReorder={changeColumns}
-              hidden={hidden}
-              onChange={changeHidden}
-            />
-            <Button aria-label="Download CSV" disabled={!sorted.length} onClick={() => csv(sorted, fields)}>
-              <span className="max-sm:sr-only">Download </span>CSV
-            </Button>
-          </div>
-          {(multi || equalWeight || order.length > 1 || order.some((o) => hidden.includes(o.key))) && (
-            <SortBar
-              order={order}
-              setOrder={setOrder}
-              multi={multi}
-              equalWeight={equalWeight}
-              setEqualWeight={(equal) => update({ sortMode: equal ? 'equal' : null })}
-            />
-          )}
-        </div>
-        <TradeTable
-          rows={sorted}
-          open={open}
-          fields={fields}
-          multi={multi}
-          equalWeight={equalWeight}
-          single={single}
-          sort={order}
-          setSort={(next) => setOrder(next as Order[])}
-        />
+              className="cursor-pointer border-b-2 border-transparent px-2 pb-2 font-bold tracking-wider text-[#7cc8e8] uppercase hover:text-white aria-current:border-[#70e4bd] aria-current:text-[#92ffc3]">
+              {path ? 'Income' : 'Market'}
+            </a>
+          ))}
+        </nav>
+        {income ? <Income data={data} server={book?.server.name} /> : market}
       </main>
-      {id &&
+      {!income && id &&
         (product ? (
           <MarketDialog
             key={id}
