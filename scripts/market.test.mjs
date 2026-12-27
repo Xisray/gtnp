@@ -1,0 +1,159 @@
+import { materialDetails, missionMatch, parseMaterial } from '../src/materials.ts'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { compareRows, readSort, filters, professions } from '../src/marketView.ts'
+import { keys, moveColumn } from '../src/columns.ts'
+
+test('Columns move in both directions without changing the default order', () => {
+  const initial = keys(true)
+  const moved = moveColumn(initial, true, 'lastMedian', 'name')
+  assert.deepEqual(moved, ['lastMedian', ...initial.slice(0, -1)])
+  assert.deepEqual(moveColumn(moved, true, 'lastMedian', 'lastSold'), initial)
+  assert.deepEqual(initial, keys(true))
+})
+
+test('Reordering the combined market preserves server-only column positions', () => {
+  const initial = keys(true)
+  const moved = moveColumn(initial, false, 'market', 'highest')
+  assert.deepEqual(keys(false, moved).slice(4, 6), ['market', 'highest'])
+  assert.deepEqual(keys(true, moved).slice(4, 7), ['market', 'changedAt', 'highest'])
+  assert.deepEqual(moveColumn(moved, false, 'highest', 'market'), initial)
+})
+
+test('Highest remains in both markets, server-only keys resume after selection', () => {
+  for (const single of [true, false]) assert.ok(keys(single).includes('highest'))
+  const order = readSort('buyUnit,market,market,missing,lowest', 'desc,asc,desc,desc,desc', false)
+  assert.deepEqual(order, [
+    { key: 'market', direction: 'ascending' },
+    { key: 'lowest', direction: 'descending' },
+  ])
+  assert.equal(readSort('buyUnit', 'asc', true)[0].key, 'buyUnit')
+})
+test('Sort by priority with missing fields last and exact item ID ties', () => {
+  const rows = [
+    [null, 1],
+    [10, 9],
+    [10, null],
+    [2, 5],
+    [2, 0],
+    [null, 8],
+    [2, 5],
+  ].map(([lowest, units], i) => ({ lowest, units, itemId: '1614096448109083542' + i }))
+  const order = readSort('lowest,units', 'asc,desc', true)
+  const result = rows.toReversed().sort(compareRows(order))
+  assert.deepEqual(
+    result.map((r) => r.itemId.at(-1)),
+    ['3', '6', '4', '1', '2', '5', '0'],
+  )
+})
+test('Signed ranges include bounds and reject missing values and inverted limits', () => {
+  const f = filters('?buyUnitMin=-20&buyUnitMax=0&marketMin=0', true, [])
+  for (const buyUnit of [-20, 0]) assert.ok(f.matches({ buyUnit, market: 0 }))
+  for (const buyUnit of [-21, 1, null]) assert.ok(!f.matches({ buyUnit, market: 0 }))
+  assert.ok(!filters('?marketMin=8&marketMax=5', true, []).matches({ market: 6 }))
+  assert.ok(filters('?buyUnitMin=10', false, []).matches({ buyUnit: null }))
+})
+test('Match any selected profession across active recipes and missions', () => {
+  const skills = ['artifice', 'archaeology', 'slicing']
+  const index = {
+    outputs: new Map(),
+    inputs: new Map([['1', [{ skillId: 'artifice' }]]]),
+    drops: new Map([['1', [{ skillId: 'archaeology' }, { skillId: 'slicing', deprecated: true }]]]),
+  }
+  const row = professions(
+    { id: '1' },
+    index,
+    skills.map((id) => ({ id, name: id })),
+  )
+  assert.ok(filters('?skills=slicing,artifice', true, skills).matches(row))
+  assert.ok(!filters('?skills=slicing', true, skills).matches(row))
+  assert.ok(filters('?skills=archaeology', true, skills).matches(row))
+})
+
+test('Price filters Market only and removed parameters never restrict results', () => {
+  const f = filters(
+    '?marketMin=100&marketMax=200&min=300&quality=4&listed=1&used=artifice&gradeMin=2&vendorMax=0',
+    true,
+    ['artifice'],
+  )
+  assert.equal(f.count, 1)
+  assert.equal(f.ranges.length, 8)
+  assert.equal(f.ranges[0].label, 'Price')
+  assert.ok(f.matches({ market: 100, lowest: 5 }))
+  assert.ok(!f.matches({ market: null, lowest: 150 }))
+  assert.ok(!f.matches({ market: 201, lowest: 150 }))
+  assert.equal(filters('', false, []).ranges.length, 4)
+})
+
+test('Material types and acquisition skills use the whole FQN', () => {
+  const cases = [
+    ['arc.crystal.premium.clear_grade9', 'Power Crystal', 9, 'archaeology'],
+    ['arc.crystal.premium.red_grade10', 'Color Crystal', 10, 'archaeology'],
+    ['tre.crystal.artifact.grade9', 'Gemstone', 9, 'treasure-hunting'],
+    ['supplement.rawsynth.standard.grade9', 'Crafting Material', 9, 'archaeology'],
+    ['arc.tablet.premium.grade9', 'Artifact Fragment', 9, 'archaeology'],
+    ['arc.crystal.premium.harvest_04c_clear', 'Power Crystal', 4, 'archaeology'],
+    ['und.hypo.prototype.mission_02a', 'Medical Supplies', 1, 'diplomacy'],
+    ['dip.fabric.prototype.mission_03a', 'Luxury Fabric', 2, 'underworld-trading'],
+    ['bio.sample.premium.harvest_11a', 'Biochemical Compound', 8, 'bioanalysis'],
+    ['bio.sample.premium.harvest_11b', 'Biochemical Sample', 8, 'bioanalysis'],
+    ['sca.scrap.premium.harvest_end01a', 'Scavenged Metal', 6, 'scavenging'],
+    ['sli.tech_part.prototype.grade11', 'Sliced Tech Part', 11, 'slicing'],
+    ['inv.mesh.artifact.mission_10a', 'Researched Compound', 7, 'investigation'],
+  ]
+  for (const [suffix, kind, grade, skillId] of cases) {
+    assert.deepEqual(parseMaterial('itm.mat.craft.' + suffix), { kind, grade, skillId }, suffix)
+  }
+  assert.deepEqual(parseMaterial('itm.gen.artifice.combo_mat.prototype.grade11_slicing'), {
+    kind: 'Crafting Component',
+    skillId: 'artifice',
+    grade: 11,
+  })
+  for (const fqn of [null, '', 'itm.gen.armor.grade9', 'itm.mat.craft.unknown']) {
+    assert.deepEqual(parseMaterial(fqn), {})
+  }
+})
+
+test('Jedipedia exceptions distinguish retired materials and the unbound food by ID', () => {
+  const retired = materialDetails['16141020474498037656']
+  assert.equal(retired.kind, 'Obsolete Material')
+  assert.equal(retired.skillId, 'archaeology')
+  assert.equal(retired.grade, undefined)
+  assert.equal(materialDetails['16141009717248233510'].fqn, 'itm.potion.food.ooc_regen_tier05')
+  assert.equal(materialDetails['16141022802338741085'], undefined)
+  const ossus = Object.values(materialDetails).filter((m) => m.fqn.includes('.ossus.'))
+  assert.equal(new Set(ossus.map((m) => m.fqn)).size, 5)
+  assert.ok(ossus.every((m) => !m.grade && !m.skillId))
+})
+
+test('Named rewards match whole item names and respect grade and skill', () => {
+  const thread = {
+    name: 'Cranoran Thread',
+    ...parseMaterial('itm.mat.craft.supplement.rawsynth.standard.grade9'),
+  }
+  const bendu = { skillId: 'archaeology', grade: 9, rewardText: 'Grade 9: Cranoran Thread' }
+  assert.equal(missionMatch(thread, bendu), 'name')
+  assert.equal(missionMatch(thread, { ...bendu, rewardText: 'Grade 9: CRANORAN  THREAD.\n' }), 'name')
+  assert.equal(missionMatch(thread, { ...bendu, rewardText: 'Grade 9: Cranoran Threads' }), undefined)
+  assert.equal(missionMatch(thread, { ...bendu, skillId: 'scavenging' }), undefined)
+  assert.equal(missionMatch(thread, { ...bendu, grade: 8 }), undefined)
+  assert.equal(missionMatch(thread, { ...bendu, rewardText: null }), undefined)
+  const cloth = { ...bendu, grade: 11, rewardText: 'Grade 11: Veda Cloth' }
+  assert.equal(missionMatch({ ...thread, grade: 11, name: 'Premium Veda Cloth' }, cloth), 'name')
+  assert.equal(missionMatch({ ...thread, grade: 8, name: 'Veda Cloth' }, cloth), undefined)
+})
+
+test('Alternate mission labels remain suggestions for the matching material family', () => {
+  function match(skillId, kind, rewardText) {
+    return missionMatch({ name: 'Test item', skillId, grade: 10, kind }, { skillId, grade: 10, rewardText })
+  }
+  assert.equal(match('diplomacy', 'Medical Supplies', 'Grade 10 Medical Equipment'), 'type')
+  assert.equal(match('underworld-trading', 'Luxury Fabric', 'Grade 10 Underworld Fabrics'), 'type')
+  assert.equal(match('underworld-trading', 'Luxury Fabric', 'Grade 10 Underworld Metals and Fabrics'), 'type')
+  assert.equal(match('archaeology', 'Power Crystal', 'Grade 10 Crystals and Artifact Fragments'), 'type')
+  assert.equal(
+    match('archaeology', 'Color Crystal', 'Grade 10 Power Crystals and Artifact Fragments'),
+    undefined,
+  )
+  assert.equal(match('archaeology', 'Power Crystal', 'Grade 10 Power Crystals'), 'type')
+})

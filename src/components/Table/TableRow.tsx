@@ -1,21 +1,29 @@
 import type { TableColumn } from './Table'
 
 type TableRowProps<Row> = {
+  onRow: (row: Row) => void
+  index: number
   row: Row
   columns: TableColumn<Row>[]
 }
 
-export function TableRow<Row>({ row, columns }: TableRowProps<Row>) {
+export function TableRow<Row>({ row, columns, index, onRow }: TableRowProps<Row>) {
   return (
-    <tr className="group hover:bg-[#3ed3f412]">
-      {columns.map(column => (
+    <tr
+      onClick={(e) => {
+        e.currentTarget.querySelector('button')?.focus({ preventScroll: true })
+        onRow(row)
+      }}
+      aria-rowindex={index + 2}
+      className="group cursor-pointer hover:bg-[#3ed3f412]"
+    >
+      {columns.map((column) => (
         <td
           key={String(column.key)}
           className={`
-            h-[30px] border-b border-[#0c2f45] px-2 py-0 whitespace-nowrap
+            h-[var(--row-height)] border-b border-[#0c2f45] px-2 py-0 whitespace-nowrap
             first:sticky first:left-0 first:bg-[#000305] first:group-hover:bg-[#041215]
-            group-last:border-b-0
-            [@media(max-width:40rem),(max-width:56.25rem)_and_(max-height:30rem)]:h-11
+            overflow-hidden text-ellipsis cursor-pointer
             ${column.numeric ? 'text-right tabular-nums' : 'text-left'}
           `}
         >

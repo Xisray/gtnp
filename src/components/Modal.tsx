@@ -23,6 +23,7 @@ export function Modal({ title, onClose, children, width = '72rem' }: ModalProps)
       ref={dialog}
       aria-labelledby={titleId}
       onCancel={event => {
+        event.stopPropagation()
         event.preventDefault()
         onClose()
       }}

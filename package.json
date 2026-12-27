@@ -7,10 +7,16 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "catalog": "node scripts/catalog.mjs",
+    "postbuild": "node -e \"require('fs').copyFileSync('dist/index.html','dist/404.html')\"",
+    "prebuild": "node scripts/prepare.mjs",
+    "predev": "node scripts/prepare.mjs",
+    "test": "node --test scripts/profit.test.mjs scripts/market.test.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",
+    "@tanstack/react-virtual": "^3.15.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5"

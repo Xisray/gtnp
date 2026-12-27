@@ -1,7 +1,25 @@
-import { useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+  type ReactNode,
+  type CSSProperties,
+} from 'react'
+import { simpleTooltipClass } from '../tooltipStyle'
 import { TableHeader } from './TableHeader'
 import { TableRow } from './TableRow'
-import { ScrollArea } from '../ScrollArea'
+import { TableViewport } from '../ScrollArea'
+import { useVirtualizer } from '@tanstack/react-virtual'
+
+const touchRows = window.matchMedia('(max-width:40rem), (max-width:56.25rem) and (max-height:30rem)')
+function subscribeSize(fn: () => void) {
+  touchRows.addEventListener('change', fn)
+  return () => touchRows.removeEventListener('change', fn)
+}
+function getRowHeight() {
+  return touchRows.matches ? 44 : 30
+}
 
 export type TableColumn<Row> = {
   key: keyof Row
@@ -22,38 +40,128 @@ type TableProps<Row> = {
   columns: TableColumn<Row>[]
   rows: Row[]
   rowKey: (row: Row) => string | number
-  initialSort?: Sort<Row>
+  onRow: (row: Row) => void
+  multi: boolean
+  sort: Sort<Row>[]
+  setSort: (s: Sort<Row>[]) => void
 }
 
-export function Table<Row>({ label, columns, rows, rowKey, initialSort }: TableProps<Row>) {
-  const [sort, setSort] = useState(initialSort)
-
-  function sortBy(column: TableColumn<Row>) {
-    const direction = sort?.key === column.key
-      ? sort.direction === 'ascending' ? 'descending' : 'ascending'
-      : column.numeric ? 'descending' : 'ascending'
-    setSort({ key: column.key, direction })
+export function Table<Row>({ label, columns, rows, rowKey, sort, setSort, multi, onRow }: TableProps<Row>) {
+  'use no memo' // TanStack Virtual reads mutable scroll state on each render.
+  const viewport = useRef<HTMLDivElement>(null)
+  const hint = useRef<HTMLSpanElement>(null)
+  // Reuse a single popover for all virtual cells except the detailed item preview.
+  useLayoutEffect(() => {
+    const target = viewport.current!
+    const panel = hint.current!
+    let cell: HTMLTableCellElement | null = null
+    function hide() {
+      cell = null
+      if (panel.matches(':popover-open')) panel.hidePopover()
+    }
+    function show(event: PointerEvent) {
+      if (event.pointerType !== 'mouse' || !(event.target instanceof Element)) return
+      const next = event.target.closest('td')
+      if (!next || next.cellIndex === 0) {
+        hide()
+        return
+      }
+      if (next === cell) return
+      cell = next
+      panel.textContent = next.textContent
+      panel.showPopover()
+      const box = panel.getBoundingClientRect()
+      const bounds = next.getBoundingClientRect()
+      const x = Math.min(window.innerWidth - box.width - 6, Math.max(6, event.clientX - box.width / 2))
+      const y =
+        bounds.bottom + box.height + 10 < window.innerHeight ? bounds.bottom + 5 : bounds.top - box.height - 5
+      panel.style.left = x + 'px'
+      panel.style.top = y + 'px'
+    }
+    const controller = new AbortController()
+    const { signal } = controller
+    target.addEventListener('pointerover', show, { signal })
+    target.addEventListener('pointerleave', hide, { signal })
+    target.addEventListener('pointerdown', hide, { signal })
+    target.addEventListener('scroll', hide, { signal })
+    window.addEventListener('keydown', hide, { signal })
+    return () => {
+      hide()
+      controller.abort()
+    }
+  }, [rows, columns])
+  const rowHeight = useSyncExternalStore(subscribeSize, getRowHeight)
+  const getItemKey = useCallback((index: number) => rowKey(rows[index]), [rows, rowKey])
+  // oxlint-disable-next-line react/incompatible-library -- This component explicitly opts out of compiler memoization.
+  const virtual = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => viewport.current,
+    estimateSize: () => rowHeight,
+    overscan: 10,
+    getItemKey,
+  })
+  useLayoutEffect(() => {
+    virtual.measure()
+  }, [rowHeight, virtual])
+  useLayoutEffect(() => {
+    viewport.current?.scrollTo({ top: 0 })
+  }, [rows])
+  const visible = virtual.getVirtualItems()
+  const before = visible[0]?.start ?? 0
+  const after = virtual.getTotalSize() - (visible.at(-1)?.end ?? 0)
+  function spacer(height: number) {
+    return height > 0 ? (
+      <tr aria-hidden="true">
+        <td colSpan={columns.length} style={{ height }} className="p-0" />
+      </tr>
+    ) : null
   }
-
-  const sortedRows = sort ? rows.toSorted((a, b) => {
-    const left = a[sort.key]
-    const right = b[sort.key]
-    const result = typeof left === 'number' && typeof right === 'number'
-      ? left - right
-      : String(left).localeCompare(String(right))
-    return sort.direction === 'ascending' ? result : -result
-  }) : rows
-
+  function sortBy(column: TableColumn<Row>, shift: boolean) {
+    const current = sort.find((s) => s.key === column.key)
+    const direction: Sort<Row>['direction'] = current
+      ? current.direction === 'ascending'
+        ? 'descending'
+        : 'ascending'
+      : column.numeric
+        ? 'descending'
+        : 'ascending'
+    const next = { key: column.key, direction }
+    if (!shift && !multi) setSort([next])
+    else setSort(current ? sort.map((s) => (s === current ? next : s)) : [...sort, next])
+  }
   return (
-    <ScrollArea axis="horizontal" className="w-full rounded-[3px] border border-[#164d6e] bg-[#000305]">
-      <table aria-label={label} className="w-full border-separate border-spacing-0 text-sm leading-[1.35] text-[#b2eaff]">
+    <TableViewport viewport={viewport} label={label}>
+      <table
+        aria-label={label}
+        aria-rowcount={rows.length + 1}
+        style={
+          {
+            '--row-height': rowHeight + 'px',
+            minWidth: 'calc(' + columns.map((c) => c.width ?? '8rem').join(' + ') + ')',
+          } as CSSProperties
+        }
+        className="w-full table-fixed border-separate border-spacing-0 text-sm leading-[1.35] text-[#b2eaff]"
+      >
+        <colgroup>
+          {columns.map((c) => (
+            <col key={String(c.key)} style={{ width: c.width }} />
+          ))}
+        </colgroup>
         <TableHeader columns={columns} sort={sort} onSort={sortBy} />
         <tbody>
-          {sortedRows.map(row => (
-            <TableRow key={rowKey(row)} row={row} columns={columns} />
+          {spacer(before)}
+          {visible.map(({ index, key }) => (
+            <TableRow key={key} index={index} onRow={onRow} row={rows[index]} columns={columns} />
           ))}
+          {spacer(after)}
         </tbody>
       </table>
-    </ScrollArea>
+      <span
+        ref={hint}
+        role="tooltip"
+        popover="manual"
+        className={'pointer-events-none fixed inset-auto m-0 rounded-lg border ' + simpleTooltipClass}
+      />
+    </TableViewport>
   )
 }
