@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useLevels } from './useLevels'
+import { MarketItemFilter } from './components/ItemCombobox'
 import { MarketFilters } from './components/MarketFilters'
 import { compareRows, filters, marketParams, professions, readSort, sortEqualWeight, type Order } from './marketView'
 import { Income } from './components/Income'
@@ -229,14 +230,7 @@ function Market({ data }: { data: Data }) {
           value={cats ? cats.split(',') : []}
           onChange={(v) => update({ category: v.join(',') })}
         />
-        <Input
-          label="Filter"
-          placeholder="Search items"
-          clearable
-          value={get('q')}
-          onChange={(q) => update({ q }, true)}
-          className="w-48 max-sm:w-[calc(50%-4px)]"
-        />
+        <MarketItemFilter rows={sorted} value={get('q')} change={q => update({ q }, true)} />
         <Input label="Companions" type="number" min={1} placeholder="∞" clearable
           className="w-32" value={companions ?? ''}
           onChange={v => {

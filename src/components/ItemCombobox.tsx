@@ -1,0 +1,127 @@
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { Product } from '../data'
+import type { TradeItem } from '../columns'
+import { color } from '../columns'
+import { Input } from './Input'
+import { ItemIcon } from './MaterialTree'
+
+type Props = {
+  value: string
+  change: (name: string) => void
+  suggestions: () => Product[]
+  filter?: boolean
+  renderOption: (item: Product, props: {
+    id: string
+    role: 'option'
+    'aria-selected': boolean
+    onClick: () => void
+    className: string
+  }) => React.ReactNode
+}
+
+export function ItemCombobox({ value, change, suggestions, filter, renderOption }: Props) {
+  const id = useId()
+  const anchor = '--item-' + id.replace(/[^a-zA-Z0-9_-]/g, '')
+  const list = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(-1)
+  const matches = useMemo(() => open ? suggestions() : [], [open, suggestions])
+
+  useLayoutEffect(() => {
+    const menu = list.current!
+    if (open) menu.showPopover()
+    else menu.hidePopover()
+  }, [open])
+
+  useLayoutEffect(() => {
+    if (!open) return
+    if (active < 0) list.current!.scrollTop = 0
+    else list.current!.children[active]?.scrollIntoView({ block: 'nearest' })
+  }, [active, open, value])
+
+  function close() {
+    setOpen(false)
+    setActive(-1)
+  }
+
+  function select(item: Product) {
+    change(item.name!)
+    close()
+  }
+
+  return (
+    <div className={filter ? 'relative w-48 max-sm:w-[calc(50%-4px)]' : 'relative min-w-0'} style={{ anchorName: anchor }}>
+      <Input
+        label={filter ? 'Filter' : 'Item'} placeholder={filter ? 'Search items' : 'Item name'}
+        autoComplete="off" required={!filter} clearable={filter}
+        role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={id}
+        aria-activedescendant={matches[active] ? id + '-' + active : undefined}
+        className={filter && value ? undefined : '[&_input]:pr-8'}
+        value={value}
+        onChange={name => { change(name); setActive(-1); setOpen(true) }}
+        onFocus={() => setOpen(true)}
+        onClick={() => setOpen(true)}
+        onBlur={close}
+        onKeyDown={event => {
+          if (event.nativeEvent.isComposing) return
+          if (event.key === 'Escape' && open) {
+            event.preventDefault()
+            event.stopPropagation()
+            close()
+          } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault()
+            setOpen(true)
+            if (!open) setActive(0)
+            else if (matches.length) setActive(event.key === 'ArrowDown'
+              ? (active + 1) % matches.length
+              : active <= 0 ? matches.length - 1 : active - 1)
+          } else if (event.key === 'Enter' && open) {
+            event.preventDefault()
+            if (matches[active]) select(matches[active])
+            else close()
+          }
+        }}
+      />
+      {(!filter || !value) && <span aria-hidden className="pointer-events-none absolute right-3 bottom-3.5 border-x-[5px] border-t-[6px] border-x-transparent border-t-[#99e1f4] max-sm:bottom-5" />}
+      <div
+        ref={list} id={id} role="listbox" aria-label="Items" popover="manual"
+        style={{ positionAnchor: anchor, positionTryFallbacks: 'flip-block, flip-inline' }}
+        onMouseDown={event => event.preventDefault()}
+        className="fixed inset-auto top-[anchor(bottom)] left-[anchor(left)] m-0 max-h-[min(17rem,38dvh)] w-[anchor-size(width)] overflow-y-auto rounded border border-[#3a9ec2] bg-[#000e18] p-1 text-sm text-[#b2eaff] shadow-[inset_0_0_3px_#25addebf,0_4px_8px_#000a]"
+      >
+        {matches.map((item, index) => renderOption(item, {
+          id: id + '-' + index,
+          role: 'option',
+          'aria-selected': active === index,
+          onClick: () => select(item),
+          className: 'flex w-full cursor-pointer items-center gap-2 rounded border border-transparent p-1 text-left hover:border-[#2688ad] hover:bg-[#07344a] aria-selected:border-[#51d69c] aria-selected:bg-[#082f28]',
+        }))}
+        {open && !matches.length && <p className="p-2 text-[#93b5cd]">{filter ? 'No matching items' : 'No matches. You can use the typed name.'}</p>}
+      </div>
+    </div>
+  )
+}
+
+export function MarketItemFilter({ rows, value, change }: Pick<Props, 'value' | 'change'> & { rows: TradeItem[] }) {
+  function suggestions() {
+    const names = new Map<string, Product>()
+    for (const { product } of rows) {
+      if (!product.name) continue
+      const key = product.name.toLowerCase()
+      if (!names.has(key)) names.set(key, product)
+      if (names.size === 40) break
+    }
+    return [...names.values()]
+  }
+
+  return (
+    <ItemCombobox filter value={value} change={change} suggestions={suggestions}
+      renderOption={(item, props) => (
+        <div key={item.id} {...props}>
+          <ItemIcon compact item={item} />
+          <strong className="min-w-0 wrap-anywhere" style={{ color: color(item.quality) }}>{item.name}</strong>
+        </div>
+      )}
+    />
+  )
+}
