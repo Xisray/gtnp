@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { fmt } from '../columns'
 import type { Data } from '../data'
 import { expenses, fromUnitDraft, incomeView, netTotal, profit, revise, sell, toUnitDraft, unitAmounts, validateBatch, type Entry, type Purchase } from '../income'
@@ -9,7 +9,7 @@ import { Choice } from './Choice'
 import { Input } from './Input'
 import { ItemFilter } from './ItemCombobox'
 import { IncomeItemField } from './IncomeItemField'
-import { useItemCatalog, findItem, itemKey, suggestedPrice, type Catalog } from '../useItemCatalog'
+import { useItemCatalog, findItem, indexMaterials, itemKey, purchaseCatalog, suggestedPrice, type Catalog } from '../useItemCatalog'
 import { ItemIcon } from './MaterialTree'
 import { Modal } from './Modal'
 import { ScrollArea } from './ScrollArea'
@@ -29,6 +29,7 @@ function Purchases({ row, catalog, change }: {
   change: (patch: Partial<Entry>) => void
 }) {
   const purchases = row.purchases ?? []
+  if (!catalog.names.size && !purchases.length) return null
   function edit(index: number, patch: Partial<Purchase>) {
     change({ purchases: purchases.with(index, { ...purchases[index], ...patch }) })
   }
@@ -36,8 +37,8 @@ function Purchases({ row, catalog, change }: {
     <div className="space-y-2 border-t border-[#164d6e] pt-2">
       <div className="flex items-center justify-between gap-2">
         <span className="text-sm text-[#7cc8e8]">Purchases · {fmt(expenses(row))} ¤</span>
-        <Button className="text-xs" onClick={() =>
-          change({ purchases: [...purchases, { item: '', quantity: 1, total: 0 }] })}>+ Add purchase</Button>
+        {catalog.names.size > 0 && <Button className="text-xs" onClick={() =>
+          change({ purchases: [...purchases, { item: '', quantity: 1, total: 0 }] })}>+ Add purchase</Button>}
       </div>
       {row.batch && <p className="text-xs text-[#ffcf70]">
         Enter purchases for the original batch of {fmt(row.batch.size)} units.
@@ -46,7 +47,7 @@ function Purchases({ row, catalog, change }: {
       {purchases.map((purchase, i) => (
         <div key={i} className="grid grid-cols-[1fr_1.5fr_auto] items-end gap-2 sm:grid-cols-[minmax(0,1fr)_5rem_9rem_auto]">
           <div className="min-w-0 max-sm:col-span-full">
-            <IncomeItemField catalog={catalog} server={row.server} value={purchase.item} change={item => edit(i, { item })} />
+            <IncomeItemField purchase catalog={catalog} server={row.server} value={purchase.item} change={item => edit(i, { item })} />
           </div>
           <Input label="Quantity" type="number" min={1} required value={purchase.quantity || ''}
             onChange={v => edit(i, { quantity: +v })} />
@@ -54,6 +55,9 @@ function Purchases({ row, catalog, change }: {
             onChange={v => edit(i, { total: +v })} />
           <Button aria-label={`Remove purchase ${i + 1}`} onClick={() => change(purchases.length === 1
             ? { purchases: undefined, batch: undefined } : { purchases: purchases.toSpliced(i, 1) })}>×</Button>
+          {purchase.item && ![...catalog.names.keys()].some(name => name.includes(itemKey(purchase.item))) && (
+            <p className="col-span-full text-xs text-amber-300">This item is outside the crafting chain. Change or remove the purchase.</p>
+          )}
         </div>
       ))}
     </div>
@@ -66,11 +70,14 @@ function ProfitAmount({ value }: { value: number }) {
 
 export function IncomeDialog({ data, server, action, close }: Props & { action: Action; close: () => void }) {
   const catalog = useItemCatalog(data)
+  const inputs = useMemo(() => indexMaterials(data.crew.recipes), [data.crew.recipes])
   const original = action.type === 'add' ? undefined : action.entry
   const [drafts, setDrafts] = useState(() => [action.type === 'add' ? newRow(server, action.item) : toUnitDraft(action.entry)])
   // Both price inputs set a basis when edited. Keep that override until the item changes.
   const rows = drafts.map(row => action.type === 'add' && !row.basis
     ? { ...row, price: suggestedPrice(catalog, row.item, row.server) } : row)
+  const materials = rows.map(row => purchaseCatalog(catalog, data.products, inputs, row.item, row.server))
+  const invalidPurchase = rows.some((row, i) => row.purchases?.some(p => !materials[i].names.has(itemKey(p.item))))
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const names = new Set(data.books.map(b => b.server.name))
@@ -84,6 +91,10 @@ export function IncomeDialog({ data, server, action, close }: Props & { action: 
   }
 
   async function submit() {
+    if ((action.type === 'add' || action.type === 'edit') && invalidPurchase) {
+      setError('Only materials from the selected item’s crafting chain can be purchased.')
+      return
+    }
     setSaving(true)
     try {
       const replacement = action.type === 'delete' ? [] : action.type === 'sell'
@@ -146,7 +157,7 @@ export function IncomeDialog({ data, server, action, close }: Props & { action: 
                     <Checkbox label="Sold" checked={row.status === 'sold'}
                       onChange={sold => update(row.id, { status: sold ? 'sold' : 'listed' })} />
                   </div>
-                  <Purchases row={row} catalog={catalog} change={patch => update(row.id, patch)} />
+                  <Purchases row={row} catalog={materials[i]} change={patch => update(row.id, patch)} />
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#164d6e] pt-2 text-xs tabular-nums">
                     <span className="text-[#7cc8e8]">
                       GTN fee per unit {price > 0 && `(${tax}%)`} · {fromNet && price > 0 && '≈ '}{fmt(fee)} ¤

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { suggestedPrice } from '../src/useItemCatalog.ts'
+import { indexMaterials, itemKey, purchaseCatalog, suggestedPrice } from '../src/useItemCatalog.ts'
 import { unitSale } from '../src/profit.ts'
 import { expenses, profit, fromUnitDraft, income, incomeView, mergeEntries, netTotal, parseEntries, revise, sell, toUnitDraft, unitAmounts, validateBatch } from '../src/income.ts'
 
@@ -214,4 +214,26 @@ test('Invalid purchases and invalid batch shares fail validation and storage imp
     assert.throws(() => validateBatch([row]), /Row 1/)
     assert.throws(() => parseEntries(JSON.stringify([row])))
   }
+})
+
+test('Purchases follow active recipes through intermediate crafts, shared inputs and cycles', () => {
+  const products = new Map(['Sword', 'Blade', 'Ingot', 'Ore', 'Grip', 'Leather', 'Gem'].map(name =>
+    [name, { id: name, name }]))
+  const catalog = {
+    names: new Map([...products].map(([name, product]) => [itemKey(name), [product]])),
+    markets: new Map(),
+  }
+  function recipe(id, ...materials) {
+    return { output: { itemId: id }, materials: materials.map(itemId => ({ itemId })) }
+  }
+  const inputs = indexMaterials([
+    recipe('Sword', 'Blade', 'Grip'), recipe('Blade', 'Ingot'), recipe('Ingot', 'Ore', 'Sword'),
+    recipe('Grip', 'Ingot'), recipe('Grip', 'Leather'), { ...recipe('Sword', 'Gem'), deprecated: true },
+  ])
+  const options = name => purchaseCatalog(catalog, products, inputs, name, '').names
+  assert.deepEqual([...options(' Sword ').keys()].sort(), ['blade', 'grip', 'ingot', 'leather', 'ore'])
+  assert.equal(options('Ore').size, 0)
+  assert.equal(options('Unknown').size, 0)
+  assert.equal(options('').size, 0)
+  assert.equal(catalog.names.size, 7)
 })

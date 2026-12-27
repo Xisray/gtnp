@@ -5,16 +5,21 @@ export function itemKey(name: string) {
   return name.trim().replace(/\s+/g, ' ').toLowerCase()
 }
 
+function groupProducts(products: Iterable<Product>) {
+  const names = new Map<string, Product[]>()
+  for (const product of products) {
+    if (!product.name || product.name === 'Unknown item') continue
+    const name = itemKey(product.name)
+    const group = names.get(name)
+    if (group) group.push(product)
+    else names.set(name, [product])
+  }
+  return names
+}
+
 export function useItemCatalog(data: Data) {
   return useMemo(() => {
-    const names = new Map<string, Product[]>()
-    for (const product of data.products.values()) {
-      if (!product.name || product.name === 'Unknown item') continue
-      const name = itemKey(product.name)
-      const group = names.get(name)
-      if (group) group.push(product)
-      else names.set(name, [product])
-    }
+    const names = groupProducts(data.products.values())
     const markets = new Map(data.books.map(book => [book.server.name, book.rows]))
     markets.set('', data.all)
     return { names, markets }
@@ -36,4 +41,34 @@ export function suggestedPrice(catalog: Catalog, name: string, server: string) {
   const item = findItem(catalog, name, server)
   const quote = item && catalog.markets.get(server)?.get(item.id)
   return Math.round(quote?.lowest || quote?.market || 0)
+}
+
+export function indexMaterials(recipes: Data['crew']['recipes']) {
+  const inputs = new Map<string, Set<string>>()
+  for (const { output, materials, deprecated } of recipes) {
+    if (deprecated) continue
+    const ids = inputs.get(output.itemId) ?? new Set<string>()
+    for (const material of materials) ids.add(material.itemId)
+    inputs.set(output.itemId, ids)
+  }
+  return inputs
+}
+
+export function purchaseCatalog(catalog: Catalog, products: Data['products'], inputs: ReturnType<typeof indexMaterials>,
+  item: string, server: string): Catalog {
+  const root = findItem(catalog, item, server)
+  const materials: Product[] = []
+  if (root) {
+    // Set iteration visits newly added subrecipes once, even for cyclic recipes.
+    const pending = new Set([root.id])
+    for (const id of pending) {
+      for (const input of inputs.get(id) ?? []) {
+        if (pending.has(input)) continue
+        pending.add(input)
+        const product = products.get(input)
+        if (product?.name && itemKey(product.name) !== itemKey(item)) materials.push(product)
+      }
+    }
+  }
+  return { names: groupProducts(materials), markets: catalog.markets }
 }

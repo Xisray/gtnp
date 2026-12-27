@@ -5,9 +5,9 @@ import { ItemIcon } from './MaterialTree'
 import { TooltipPopover } from './Tooltip'
 import { simpleTooltipClass } from './tooltipStyle'
 
-type Props = { catalog: Catalog; server: string; value: string; change: (item: string) => void }
+type Props = { purchase?: boolean; catalog: Catalog; server: string; value: string; change: (item: string) => void }
 
-export function IncomeItemField({ catalog, server, value, change }: Props) {
+export function IncomeItemField({ purchase, catalog, server, value, change }: Props) {
   const market = catalog.markets.get(server)
   function suggestions() {
     const query = itemKey(value)
@@ -26,6 +26,7 @@ export function IncomeItemField({ catalog, server, value, change }: Props) {
     <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-end gap-2">
       <ItemIcon compact item={findItem(catalog, value, server)} />
       <ItemCombobox value={value} change={change} suggestions={suggestions}
+        emptyMessage={purchase ? 'No matching crafting materials' : undefined}
         renderOption={(item, props) => {
           const quote = market?.get(item.id)
           const marketPrice = quote?.market == null ? '—' : fmt(quote.market) + '\u00a0¤'
