@@ -236,7 +236,6 @@ export function profits(id: string, book: Book | undefined, s: Settings) {
   const solo = own?.totalTimeMs ?? timing?.time
   const crew = own?.crewTimeMs ?? timing?.crewTimeMs
   return {
-    requested: s.quantities?.[id],
     assumedYield: (own ?? timing)?.assumedYield,
     approximate: (own ?? timing)?.exact === false,
     soloSeconds: craft && solo != null ? solo / 1000 : null,

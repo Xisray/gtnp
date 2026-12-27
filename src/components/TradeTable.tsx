@@ -139,7 +139,6 @@ export function TradeTable({
                 )}
               </span>
               <span className="truncate">{r.name}</span>
-              {r.requested && <span className="shrink-0 text-cyan-200">×{fmt(r.requested)}</span>}
               {r.assumedYield && <span className="text-amber-200" aria-label="Assumed yield">*</span>}
             </button>
           </DetailedTooltip>
