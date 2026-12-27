@@ -14,8 +14,10 @@ export const rangeKeys = [
   'sold7d',
   'sold30d',
   'buyUnit',
+  'buyBatch',
   'buyHour',
   'ownUnit',
+  'ownBatch',
   'ownHour',
 ] as const
 export type RangeKey = (typeof rangeKeys)[number]

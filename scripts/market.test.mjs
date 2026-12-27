@@ -67,6 +67,18 @@ test('Sort by priority with missing fields last and exact item ID ties', () => {
     ['3', '6', '4', '1', '2', '5', '0'],
   )
 })
+test('Batch filters and sorting apply only to single servers', () => {
+  const query = '?buyBatchMin=-15&ownBatchMax=25'
+  const f = filters(query, true, [])
+  assert.ok(f.matches({ buyBatch: -15, ownBatch: 25 }))
+  assert.ok(!f.matches({ buyBatch: -16, ownBatch: 25 }))
+  assert.ok(!f.matches({ buyBatch: 0, ownBatch: 26 }))
+  assert.ok(!f.matches({ buyBatch: null, ownBatch: 20 }))
+  assert.equal(filters(query, false, []).count, 0)
+  assert.deepEqual(readSort('buyBatch,ownBatch', 'desc,asc', true).map((o) => o.key), ['buyBatch', 'ownBatch'])
+  assert.equal(readSort('buyBatch,ownBatch', 'desc,asc', false)[0].key, 'sold30d')
+})
+
 test('Signed ranges include bounds and reject missing values and inverted limits', () => {
   const f = filters('?buyUnitMin=-20&buyUnitMax=0&marketMin=0', true, [])
   for (const buyUnit of [-20, 0]) assert.ok(f.matches({ buyUnit, market: 0 }))

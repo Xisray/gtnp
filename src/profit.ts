@@ -192,8 +192,10 @@ export function profits(id: string, book: Book | undefined, s: Settings) {
   const own = book && path ? estimate(id, book, s, 'self-supply', path) : null
   return {
     buyUnit: buy?.profitPerUnit ?? null,
+    buyBatch: buy?.profitPerBatch ?? null,
     buyHour: buy?.profitPerHour ?? null,
     ownUnit: own?.profitPerUnit ?? null,
+    ownBatch: own?.profitPerBatch ?? null,
     ownHour: own?.profitPerHour ?? null,
   }
 }

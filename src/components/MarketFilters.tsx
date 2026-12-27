@@ -57,7 +57,7 @@ const sections = [
   ['Listing', ['lowest', 'market', 'ratio', 'units']],
   ['Sales history', ['sold7d', 'sold30d', 'median7d', 'median30d', 'lastMedian']],
   ['Item', ['grade']],
-  ['Profit', ['buyUnit', 'buyHour', 'ownUnit', 'ownHour']],
+  ['Profit', ['buyUnit', 'buyBatch', 'buyHour', 'ownUnit', 'ownBatch', 'ownHour']],
 ] as const
 
 export function MarketFilters({

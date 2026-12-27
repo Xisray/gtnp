@@ -16,8 +16,8 @@ Example [Star Forge attachment](https://xisray.github.io/gtnp/161410224056753697
 | sold | 1 requires positive seven-day volume. Otherwise off. |
 | paths | Comma-separated itemID.activityID pairs. Default to the first active recipe, then the first active normal reward mission. |
 | skills | Comma-separated profession slugs. The Crafting, Gathering and Mission skills groups select all professions in the group. Match any selected skill from the subcategory, acquisition or ingredient usage. |
-| Numeric ranges | Append Min or Max to market (Price), units, sold7d, sold30d, buyUnit, buyHour, ownUnit or ownHour. Bounds are inclusive and profit can be negative. The four profit ranges require a single server. Legacy Lowest bounds are ignored. |
-| sort | Ordered comma-separated keys. Common keys include name, category, profession, quality, level, grade, rating, units, lowest, highest, market, vendor, ratio, sold7d, median7d, sold30d (default), median30d. Single servers also support changedAt, lastSold, lastMedian, buyUnit, buyHour, ownUnit, ownHour. |
+| Numeric ranges | Append Min or Max to market (Price), units, sold7d, sold30d, buyUnit, buyBatch, buyHour, ownUnit, ownBatch or ownHour. Bounds are inclusive and profit can be negative. The six profit ranges require a single server. Legacy Lowest bounds are ignored. |
+| sort | Ordered comma-separated keys. Common keys include name, category, profession, quality, level, grade, rating, units, lowest, highest, market, vendor, ratio, sold7d, median7d, sold30d (default), median30d. Single servers also support changedAt, lastSold, lastMedian, buyUnit, buyBatch, buyHour, ownUnit, ownBatch, ownHour. |
 | dir | Comma-separated asc or desc (default), aligned with sort. Skip unknown and duplicate keys. Missing values sort last in both directions. |
 
 Click a header for a single sort. Shift-click or enable Multi-sort to add keys and reverse directions. Earlier keys take precedence. Exact ties use the original item ID string. Use the priority controls to move a key earlier or remove it.
