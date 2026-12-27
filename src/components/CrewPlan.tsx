@@ -1,10 +1,38 @@
+import { useEffect, useState } from 'react'
 import type { Context } from './Acquisition'
 import type { Mission, Recipe } from '../models/crew'
 import type { AcquisitionStep } from '../models/profit'
 import { acquisitionPlan } from '../profit'
-import { dispatchPlan } from '../schedule'
+import { dispatchPlan, rememberMinimum, type Job } from '../schedule'
 import { formatDuration } from '../duration'
 import { fmt } from '../columns'
+
+type Route = ReturnType<typeof dispatchPlan>
+
+// Cancel an obsolete search when the quantity or a component path changes.
+// Use a structural key because acquisitionPlan rebuilds its map on each render.
+function useMinimumCrew(root: string, jobs: Map<string, Job>, enabled: boolean) {
+  const request = enabled ? JSON.stringify([root, [...jobs]]) : ''
+  const [result, setResult] = useState<{ request: string; route?: Route }>()
+  useEffect(() => {
+    if (!request) return
+    const [rootId, entries]: [string, [string, Job][]] = JSON.parse(request)
+    const graph = new Map(entries)
+    const worker = new Worker(new URL('../crewPlan.worker.ts', import.meta.url), { type: 'module' })
+    worker.onmessage = ({ data }: MessageEvent<Route>) => {
+      rememberMinimum(rootId, graph, data)
+      setResult({ request, route: data })
+      worker.terminate()
+    }
+    worker.onerror = () => {
+      setResult({ request })
+      worker.terminate()
+    }
+    worker.postMessage({ root: rootId, jobs: graph })
+    return () => worker.terminate()
+  }, [request])
+  return result?.request === request ? result : undefined
+}
 
 export function CrewPlan({ ctx, root }: { ctx: Context; root: Mission | Recipe }) {
   const { item, data, settings } = ctx
@@ -15,7 +43,10 @@ export function CrewPlan({ ctx, root }: { ctx: Context; root: Mission | Recipe }
     'self-supply',
     root,
   )
-  const route = time == null ? null : dispatchPlan(item.id, jobs, settings.companions)
+  const search = time != null && settings.companions == null && jobs.size > 1
+  const result = useMinimumCrew(item.id, jobs, search)
+  const route =
+    time == null ? null : search ? result?.route : dispatchPlan(item.id, jobs, settings.companions)
   const names = new Map<string, string>()
   const totals = new Map<string, number>()
   const counted = new Set<string>()
@@ -45,12 +76,16 @@ export function CrewPlan({ ctx, root }: { ctx: Context; root: Mission | Recipe }
         </h5>
         {route && (
           <strong className="text-white">
+            {settings.companions == null && 'Minimum · '}
             {fmt(route.workers)} {route.workers === 1 ? 'companion' : 'companions'}
             {settings.companions == null && ' at full speed'} · {!route.exact && '≈ '}
             {formatDuration(route.time)}
           </strong>
         )}
       </header>
+      {search && !route && (
+        <p role="status">{result ? 'Crew calculation failed.' : 'Calculating minimum crew…'}</p>
+      )}
       <ul className="flex flex-wrap gap-2">
         {[...totals].map(([label, count]) => (
           <li key={label} className="rounded-sm border border-[#205577] bg-[#000e1b] px-2 py-1">
@@ -59,7 +94,7 @@ export function CrewPlan({ ctx, root }: { ctx: Context; root: Mission | Recipe }
           </li>
         ))}
       </ul>
-      {!route &&
+      {time == null &&
         [...names].map(([id, name]) => (
           <p key={id}>
             {fmt(jobs.get(id)?.runs)}× {name}

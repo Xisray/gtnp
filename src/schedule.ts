@@ -7,9 +7,27 @@ export type Job = { runs: number; duration: number; yield: number; inputs: ItemS
 // independent of item IDs, so filtering the catalog doesn't repeat the search.
 const schedules = new Map<string, { time: number; exact: boolean }>()
 
+// Reuse a proven plan if the user switches from unlimited to a sufficient
+// explicit crew. Match the entire graph, including yields and input amounts.
+type MinimumPlan = { workers: number; time: number; entries: Dispatch[] }
+let recent: { root: string; key: string; plan: MinimumPlan } | undefined
+
+export function rememberMinimum(root: string, jobs: Map<string, Job>, plan: MinimumPlan) {
+  recent = { root, key: JSON.stringify([...jobs]), plan: structuredClone(plan) }
+}
+
 // Each run occupies one worker. Completed batches enter a shared inventory,
 // so another branch can consume leftovers as soon as they become available.
 export function schedule(root: string, jobs: Map<string, Job>, workers = Infinity, trace?: Dispatch[]) {
+  if (
+    workers !== Infinity &&
+    recent?.root === root &&
+    workers >= recent.plan.workers &&
+    recent.key === JSON.stringify([...jobs])
+  ) {
+    if (trace) for (const entry of recent.plan.entries) trace.push({ ...entry })
+    return { time: recent.plan.time, exact: true }
+  }
   const order: string[] = []
   const visited = new Set<string>()
   function visit(id: string) {
@@ -19,12 +37,19 @@ export function schedule(root: string, jobs: Map<string, Job>, workers = Infinit
     order.push(id)
   }
   visit(root)
-  const tasks = order.map(id => {
+  const tasks = order.map((id) => {
     const job = jobs.get(id)!
-    return { runs: job.runs, duration: job.duration, yield: job.yield, priority: job.duration,
-      needs: job.inputs.map(m => ({ index: order.indexOf(m.itemId), quantity: m.quantity })) }
+    return {
+      runs: job.runs,
+      duration: job.duration,
+      yield: job.yield,
+      priority: job.duration,
+      needs: job.inputs.map((m) => ({ index: order.indexOf(m.itemId), quantity: m.quantity })),
+    }
   })
-  let work = 0, count = 0, critical = 0
+  let work = 0,
+    count = 0,
+    critical = 0
   for (let i = tasks.length - 1; i >= 0; i--) {
     const t = tasks[i]
     count += t.runs
@@ -49,13 +74,12 @@ export function schedule(root: string, jobs: Map<string, Job>, workers = Infinit
     })
     return time
   }
-  if (tasks.length === 1 || tasks.every(t => t.runs % workers === 0))
-    return { time: stages(), exact: true }
+  if (tasks.length === 1 || tasks.every((t) => t.runs % workers === 0)) return { time: stages(), exact: true }
   if (workers >= count) {
     if (trace) {
       const ends: number[] = []
       tasks.forEach((task, i) => {
-        const start = Math.max(0, ...task.needs.map(n => ends[n.index]))
+        const start = Math.max(0, ...task.needs.map((n) => ends[n.index]))
         ends.push(start + task.duration)
         trace.push({ id: order[i], start, parallel: task.runs, waves: 1 })
       })
@@ -64,8 +88,11 @@ export function schedule(root: string, jobs: Map<string, Job>, workers = Infinit
     return { time: critical, exact: true }
   }
   const last = tasks[tasks.length - 1]
-  const lower = Math.max(critical, Math.ceil(work / workers),
-    last.runs === 1 ? Math.ceil((work - last.duration) / workers) + last.duration : 0)
+  const lower = Math.max(
+    critical,
+    Math.ceil(work / workers),
+    last.runs === 1 ? Math.ceil((work - last.duration) / workers) + last.duration : 0,
+  )
   // Bound interactive work for very large orders with a feasible, stage-by-stage schedule.
   if (count > 500) {
     const time = stages()
@@ -87,7 +114,7 @@ export function schedule(root: string, jobs: Map<string, Job>, workers = Infinit
     for (let p = start; active.length < workers && p < priority.length; p++) {
       const i = priority[p]
       const task = tasks[i]
-      if (!left[i] || task.needs.some(n => stock[n.index] + 1e-9 < n.quantity)) continue
+      if (!left[i] || task.needs.some((n) => stock[n.index] + 1e-9 < n.quantity)) continue
       if (branched && budget-- <= 0) return
       branched = true
       left[i]--
@@ -113,17 +140,249 @@ export function schedule(root: string, jobs: Map<string, Job>, workers = Infinit
       }
       return
     }
-    const next = Math.min(...active.map(a => a.end))
+    const next = Math.min(...active.map((a) => a.end))
     const available = stock.slice()
     for (const a of active) if (a.end === next) available[a.index] += tasks[a.index].yield
-    search(next, left, available, active.filter(a => a.end > next), 0)
+    search(
+      next,
+      left,
+      available,
+      active.filter((a) => a.end > next),
+      0,
+    )
   }
-  search(0, tasks.map(t => t.runs), tasks.map(() => 0), [], 0)
+  search(
+    0,
+    tasks.map((t) => t.runs),
+    tasks.map(() => 0),
+    [],
+    0,
+  )
   if (trace && !trace.length) stages()
   const result = { time: best, exact: best === lower || budget > 0 }
   if (schedules.size >= 2048) schedules.clear()
   schedules.set(key, result)
   return result
+}
+
+// Search backwards from the unlimited finish time. A producer can be
+// scheduled once enough of its consumers have finished in reverse. Reserve
+// only the output still needed by the remaining consumers, so branches may
+// share batches and start at different times.
+function atDeadline(jobs: Map<string, Job>, earliest: Dispatch[], horizon: number, capacity: number) {
+  const tasks = earliest
+    .map(({ id, start }) => {
+      const job = jobs.get(id)!
+      const deadline = horizon - start
+      return { ...job, id, deadline, latest: deadline - job.duration }
+    })
+    .sort((a, b) => a.latest - b.latest || b.duration - a.duration)
+  const consumers = tasks.map((t) =>
+    tasks.flatMap((other, index) =>
+      other.inputs.filter((m) => m.itemId === t.id).map((m) => ({ index, units: m.quantity })),
+    ),
+  )
+  // Every worker has only floor(window / unit) complete slots. Testing
+  // several units catches unavoidable gaps between indivisible runs.
+  const units = new Set<number>()
+  for (const t of tasks)
+    for (let k = 1; k <= 16; k++) {
+      if (t.duration % k === 0) units.add(t.duration / k)
+    }
+  type Batch = { index: number; end: number; count: number }
+  const path: Dispatch[] = []
+  const failed = new Set<string>()
+
+  function search(now: number, left: number[], active: Batch[]): boolean {
+    if (!left.some(Boolean)) return true
+    const key = JSON.stringify([now, left, active])
+    if (failed.has(key)) return false
+    const unfinished = left.slice()
+    let free = capacity
+    let work = 0
+    for (const { index, count, end } of active) {
+      unfinished[index] += count
+      free -= count
+      work += count * (end - now)
+    }
+    const ready: number[] = []
+    const readyCounts: number[] = []
+    let pending = 0
+    let available = 0
+    for (const [i, t] of tasks.entries()) {
+      if (!left[i]) continue
+      if (now > t.latest) return false
+      work += left[i] * t.duration
+      const demand = consumers[i].reduce((sum, c) => sum + unfinished[c.index] * c.units, 0)
+      const ratio = demand / t.yield
+      const reserved = demand ? Math.ceil(ratio - Math.min(1e-7, 8 * Number.EPSILON * ratio)) : 0
+      const count = left[i] - reserved
+      pending += left[i] - count
+      if (count > 0) {
+        ready.push(i)
+        readyCounts[i] = count
+        available += count
+      }
+      if (t.latest === now && count < left[i]) return false
+    }
+    // Fix every run with no slack before branching. Remaining slot
+    // bounds then include the time occupied by these compulsory runs.
+    const forced = ready.filter((i) => tasks[i].latest === now)
+    if (forced.length) {
+      const next = left.slice()
+      for (const i of forced) {
+        free -= left[i]
+        if (free < 0) return false
+        next[i] = 0
+      }
+      const running = active.slice()
+      for (const i of forced) {
+        running.push({ index: i, end: now + tasks[i].duration, count: left[i] })
+        path.push({ id: tasks[i].id, start: horizon - now - tasks[i].duration, parallel: left[i], waves: 1 })
+      }
+      if (search(now, next, running)) return true
+      path.length -= forced.length
+      return false
+    }
+    if (work > capacity * (horizon - now)) return false
+
+    // Once only one kind of run remains and all inputs are available,
+    // fill each worker's remaining interval directly, even for huge orders.
+    if (!pending && ready.length === 1) {
+      const i = ready[0]
+      const task = tasks[i]
+      const before = path.length
+      let remaining = left[i]
+      for (const { end, count } of [{ end: now, count: free }, ...active]) {
+        if (!count) continue
+        const slots = Math.max(0, Math.floor((task.deadline - end) / task.duration))
+        const waves = Math.min(slots, Math.floor(remaining / count))
+        if (waves) {
+          path.push({ id: task.id, start: horizon - end - waves * task.duration, parallel: count, waves })
+          remaining -= count * waves
+        }
+        if (remaining && waves < slots) {
+          path.push({
+            id: task.id,
+            start: horizon - end - (waves + 1) * task.duration,
+            parallel: remaining,
+            waves: 1,
+          })
+          remaining = 0
+        }
+        if (!remaining) return true
+      }
+      path.length = before
+      return false
+    }
+
+    const nextEnd = Math.min(
+      horizon,
+      ...active.map((a) => a.end),
+      ...ready.map((i) => now + tasks[i].duration),
+    )
+    const limits = new Map<number, number>()
+    let idleLimit = free
+    for (const unit of units) {
+      // An idle companion can start a ready job now or wait for a completion.
+      // In either case round each uninterrupted interval separately.
+      const window = horizon - now
+      const firstSlots = Math.max(
+        Math.floor((horizon - nextEnd) / unit),
+        ...ready.map(
+          (i) => Math.floor(tasks[i].duration / unit) + Math.floor((window - tasks[i].duration) / unit),
+        ),
+      )
+      let slots = free * firstSlots
+      for (const a of active) slots += a.count * Math.floor((horizon - a.end) / unit)
+      for (const [i, t] of tasks.entries()) slots -= left[i] * Math.floor(t.duration / unit)
+      if (slots < 0) return false
+      if (slots < free) {
+        const mustStart = Math.floor((horizon - nextEnd) / unit) < firstSlots
+        let efficient = 0
+        for (const i of ready) {
+          const duration = tasks[i].duration
+          if (Math.floor(duration / unit) + Math.floor((window - duration) / unit) < firstSlots)
+            limits.set(i, Math.min(slots, limits.get(i) ?? free))
+          else efficient += readyCounts[i]
+        }
+        if (mustStart) {
+          if (efficient + slots < free) return false
+          idleLimit = Math.min(idleLimit, slots)
+        }
+      }
+    }
+
+    // At each latest start, count the batches that must still be running.
+    // Also bound the number of equal-or-longer runs that fit before a deadline.
+    for (const [i, t] of tasks.entries()) {
+      if (!left[i]) continue
+      let overlap = 0,
+        long = 0,
+        slots = free * Math.floor((t.deadline - now) / t.duration)
+      for (const a of active) {
+        if (a.end > t.latest) overlap += a.count
+        slots += a.count * Math.max(0, Math.floor((t.deadline - a.end) / t.duration))
+      }
+      for (const [j, other] of tasks.entries()) {
+        if (other.latest <= t.latest && now + other.duration > t.latest) overlap += left[j]
+        if (other.deadline <= t.deadline && other.duration >= t.duration) long += left[j]
+      }
+      if (overlap > capacity || long > slots) return false
+    }
+
+    // Identical starts form one integer choice. Between completions no
+    // resources become available, so an earlier start always dominates.
+    function assign(pos: number, idle: number, remaining: number): boolean {
+      if (!idle || pos === ready.length) {
+        if (!active.length || idle > idleLimit) return false
+        const next = Math.min(...active.map((a) => a.end))
+        return search(
+          next,
+          left.slice(),
+          active.filter((a) => a.end > next),
+        )
+      }
+      const i = ready[pos]
+      const t = tasks[i]
+      const count = readyCounts[i]
+      // Ready leaf runs of the same length are interchangeable. Taking
+      // any of the later group before exhausting this one is redundant.
+      const duplicate =
+        !t.inputs.length &&
+        ready
+          .slice(0, pos)
+          .some((j) => !tasks[j].inputs.length && tasks[j].duration === t.duration && readyCounts[j] > 0)
+      const min = Math.min(count, Math.max(0, idle - Math.min(idleLimit, pending) - (remaining - count)))
+      for (let n = duplicate ? 0 : Math.min(idle, count, limits.get(i) ?? idle); n >= min; n--) {
+        readyCounts[i] = count - n
+        if (n) {
+          left[i] -= n
+          active.push({ index: i, end: now + t.duration, count: n })
+          path.push({ id: t.id, start: horizon - now - t.duration, parallel: n, waves: 1 })
+        }
+        if (assign(pos + 1, idle - n, remaining - count)) return true
+        readyCounts[i] = count
+        if (n) {
+          path.pop()
+          active.pop()
+          left[i] += n
+        }
+      }
+      return false
+    }
+    if (assign(0, free, available)) return true
+    if (failed.size < 50000) failed.add(key)
+    return false
+  }
+  if (
+    search(
+      0,
+      tasks.map((t) => t.runs),
+      [],
+    )
+  )
+    return path.sort((a, b) => a.start - b.start)
 }
 
 export function dispatchPlan(root: string, jobs: Map<string, Job>, workers = Infinity) {
@@ -132,6 +391,7 @@ export function dispatchPlan(root: string, jobs: Map<string, Job>, workers = Inf
   if (workers === Infinity) {
     // All batches start as soon as their inputs finish. Count concurrent runs,
     // releasing companions before assigning new work at the same instant.
+    const earliest = entries
     const changes = new Map<number, number>()
     for (const { id, start, parallel } of entries) {
       const end = start + jobs.get(id)!.duration
@@ -144,17 +404,18 @@ export function dispatchPlan(root: string, jobs: Map<string, Job>, workers = Inf
       busy += changes.get(t)!
       workers = Math.max(workers, busy)
     }
-    // Try fitting shorter branches into slack without extending the critical path.
-    const work = [...jobs.values()].reduce((sum, j) => sum + j.duration * j.runs, 0)
-    let low = Math.ceil(work / time)
+    // Feasibility is monotone: every larger crew can follow the same plan.
+    const work = earliest.reduce((sum, e) => sum + jobs.get(e.id)!.duration * e.parallel, 0)
+    let low = Math.max(1, Math.ceil(work / time))
     while (low < workers && Number.isSafeInteger(workers)) {
       const mid = low + Math.floor((workers - low) / 2)
-      const candidate: Dispatch[] = []
-      if (schedule(root, jobs, mid, candidate).time === time) {
+      const candidate = atDeadline(jobs, earliest, time, mid)
+      if (candidate) {
         workers = mid
         entries = candidate
       } else low = mid + 1
     }
+    rememberMinimum(root, jobs, { entries, workers, time })
   }
   return { entries, workers, time, exact }
 }

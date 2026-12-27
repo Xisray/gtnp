@@ -329,3 +329,83 @@ test('large orders compress full waves and schedule the remainder separately', (
   ])
   assert.equal(dispatchPlan('a', jobs).workers, 10001)
 })
+
+function checkDispatch(jobs, route) {
+  const events = []
+  const runs = new Map()
+  for (const { id, start, parallel, waves } of route.entries) {
+    const job = jobs.get(id)
+    assert.ok(start >= 0 && parallel > 0 && waves > 0)
+    runs.set(id, (runs.get(id) ?? 0) + parallel * waves)
+    for (let wave = 0; wave < waves; wave++) {
+      const time = start + wave * job.duration
+      events.push({ id, time, delta: parallel }, { id, time: time + job.duration, delta: -parallel })
+    }
+  }
+  const stock = new Map()
+  let busy = 0, peak = 0
+  for (const { id, time, delta } of events.sort((a, b) => a.time - b.time || a.delta - b.delta)) {
+    assert.ok(time <= route.time)
+    busy += delta
+    peak = Math.max(peak, busy)
+    const job = jobs.get(id)
+    if (delta < 0) stock.set(id, (stock.get(id) ?? 0) - delta * job.yield)
+    else for (const { itemId, quantity } of job.inputs) {
+      const remaining = (stock.get(itemId) ?? 0) - delta * quantity
+      assert.ok(remaining >= -1e-9, itemId)
+      stock.set(itemId, remaining)
+    }
+  }
+  assert.equal(peak, route.workers)
+  for (const [id, job] of jobs) assert.equal(runs.get(id), job.runs)
+}
+
+test('minimum crew avoids greedy 3+2 packing and the large-order stage fallback', () => {
+  for (const long of [12, 501]) {
+    const jobs = new Map([
+      ['long', { runs: long, duration: 6, yield: 1, inputs: [] }],
+      ['medium', { runs: 2, duration: 3, yield: 1, inputs: [] }],
+      ['short', { runs: 3, duration: 2, yield: 1, inputs: [] }],
+      ['root', { runs: 1, duration: 1, yield: 1, inputs: [
+        { itemId: 'long', quantity: long }, { itemId: 'medium', quantity: 2 }, { itemId: 'short', quantity: 3 },
+      ] }],
+    ])
+    const route = dispatchPlan('root', jobs)
+    assert.equal(route.time, 7)
+    // All long runs are compulsory. Two more workers each fill six time units.
+    assert.equal(route.workers, long + 2)
+    checkDispatch(jobs, route)
+    assert.deepEqual(dispatchPlan('root', jobs, route.workers), route)
+    assert.equal(dispatchPlan('root', jobs, route.workers + 1).time, route.time)
+    jobs.get('root').duration++
+    assert.ok(dispatchPlan('root', jobs, route.workers).time > route.time)
+  }
+})
+
+test('minimum crew respects shared fractional output and different branch deadlines', () => {
+  const jobs = new Map([
+    ['shared', { runs: 2, duration: 2, yield: 1.5, inputs: [] }],
+    ['a', { runs: 1, duration: 6, yield: 1, inputs: [{ itemId: 'shared', quantity: 1 }] }],
+    ['b', { runs: 1, duration: 4, yield: 1, inputs: [{ itemId: 'shared', quantity: 2 }] }],
+    ['other', { runs: 1, duration: 2, yield: 1, inputs: [] }],
+    ['root', { runs: 1, duration: 3, yield: 1, inputs: ['a','b','other'].map(itemId => ({ itemId, quantity: 1 })) }],
+  ])
+  const route = dispatchPlan('root', jobs)
+  assert.equal(route.time, 11)
+  assert.equal(route.workers, 2)
+  checkDispatch(jobs, route)
+})
+
+test('minimum crew compresses long sequences without recursive calls per run', () => {
+  const jobs = new Map([
+    ['long', { runs: 1, duration: 100000, yield: 1, inputs: [] }],
+    ['short', { runs: 100000, duration: 1, yield: 1, inputs: [] }],
+    ['root', { runs: 1, duration: 1, yield: 1, inputs: [
+      { itemId: 'long', quantity: 1 }, { itemId: 'short', quantity: 100000 },
+    ] }],
+  ])
+  const route = dispatchPlan('root', jobs)
+  assert.equal(route.workers, 2)
+  assert.equal(route.time, 100001)
+  assert.deepEqual(route.entries.find(e => e.id === 'short'), { id: 'short', start: 0, parallel: 1, waves: 100000 })
+})
