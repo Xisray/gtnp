@@ -1,9 +1,34 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseEntries, validateBatch } from '../src/income.ts'
+import { income, parseEntries, revise, sell, validateBatch } from '../src/income.ts'
 
-const listed = { item: 'Crystal', server: 'Star Forge', price: 250, quantity: 3, status: 'listed' }
-const sold = { item: 'Metal', server: 'Darth Malgus', price: 125, quantity: 5, status: 'sold' }
+const listed = { id: '1', item: 'Crystal', server: 'Star Forge', price: 250, quantity: 3, status: 'listed' }
+const sold = { id: '2', item: 'Metal', server: 'Darth Malgus', price: 125, quantity: 5, status: 'sold' }
+
+test('Only sold units earn income and direct receipts are already net totals', () => {
+  assert.equal(income(listed), 0)
+  assert.equal(income({ ...sold, price: 68098 }), 64243 * 5)
+  assert.equal(income({ ...sold, status: 'received' }), 125)
+})
+
+test('Partial sale keeps unsold stock and a distinct sale, then sells the remainder', () => {
+  const [sale, rest] = sell(listed, 2)
+  assert.deepEqual(rest, { ...listed, quantity: 1 })
+  assert.notEqual(sale.id, rest.id)
+  assert.equal(income(sale), 472)
+  assert.deepEqual(sell(rest, 1), [{ ...rest, status: 'sold' }])
+  for (const n of [0, -1, 0.5, 4]) assert.throws(() => sell(listed, n))
+  assert.throws(() => sell(sale, 1))
+})
+
+test('Editing and removing preserve other tabs’ additions and reject stale edits', () => {
+  const updated = { ...listed, price: 300 }
+  const rows = revise([sold, listed], listed, [updated])
+  assert.deepEqual(rows, [sold, updated])
+  assert.throws(() => revise(rows, listed, []))
+  assert.deepEqual(revise(rows, updated, []), [sold])
+  assert.throws(() => revise([], updated, [listed]))
+})
 
 test('A mixed batch preserves separate items, servers and statuses after reload', () => {
   const batch = validateBatch([{ ...listed, item: ' Crystal ' }, sold])
