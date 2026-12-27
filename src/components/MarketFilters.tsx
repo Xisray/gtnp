@@ -120,14 +120,14 @@ export function MarketFilters({
         More filters{value.count ? ' (' + value.count + ')' : ''}
       </Button>
       {expanded && (
-        <Modal title="More filters" width="43rem" onClose={() => setExpanded(false)}>
-          <div className="space-y-3">
+        <Modal title="More filters" width="76rem" onClose={() => setExpanded(false)}>
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,35rem),1fr))] gap-3">
             {sections.map(([title, fields]) => {
               const ranges = fields.flatMap((field) => value.ranges.filter((r) => r.key === field))
               return ranges.length > 0 && (
                 <section key={title} className="rounded-md border border-[#195473] bg-[#00101ed9] p-3">
                   <h3 className="mb-2 border-b border-[#164d6e] pb-1 font-bold text-[#ffce69]">{title}</h3>
-                  <div className="grid items-start gap-3 sm:grid-cols-2">
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] items-start gap-3">
                     {ranges.map((range) => (
                       <RangeField key={range.key} range={range} update={update} />
                     ))}
