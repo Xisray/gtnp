@@ -68,7 +68,7 @@ export function Table<Row>({ label, columns, rows, rowKey, sort, setSort, multi,
         return
       }
       if (next === cell) return
-      if (next.querySelector('[role="tooltip"]')) {
+      if (next.scrollWidth <= next.clientWidth || next.querySelector('[role="tooltip"]')) {
         hide()
         return
       }
