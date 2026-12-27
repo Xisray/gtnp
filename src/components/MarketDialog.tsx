@@ -1,17 +1,20 @@
-import { useState } from 'react'
+import { ItemIcon } from './MaterialTree'
+import { useEffect, useState } from 'react'
 import { Button } from './Button'
 import { Checkbox } from './Checkbox'
 import { ScrollArea } from './ScrollArea'
 import { Modal } from './Modal'
 import { MarketCharts } from './MarketCharts'
-import { day, end, formatDate, formatPeriod, mockListings, type Listing } from './marketHistory'
-import type { TradeItem } from './TradeTable'
+import { day, formatDate, formatPeriod, type Listing } from './marketHistory'
+import { color as qualityColor, qualityName, fmt, categoryLabel } from '../columns'
+import { historyFor, type Product } from '../data'
+import { Acquisition, type Context } from './Acquisition'
 
 const ranges = [
   { label: '30 days', days: 30 },
   { label: '90 days', days: 90 },
   { label: '1 year', days: 365 },
-  { label: 'All', days: 541 },
+  { label: 'All', days: 0 },
 ]
 const number = new Intl.NumberFormat('en-US')
 const heading = 'font-sans text-sm leading-[1.2] font-bold tracking-[.06em] text-[#ffbb29] uppercase'
@@ -31,21 +34,24 @@ function ServerLabel({ listing }: { listing: Listing }) {
   )
 }
 
-function SalesPeriods({ listings, item }: { listings: Listing[]; item: TradeItem }) {
+function SalesPeriods({ listings, item }: { listings: Listing[]; item: Product }) {
   const [expanded, setExpanded] = useState(false)
-  const rows = listings.flatMap(listing => listing.sales.map(sale => ({ listing, sale })))
+  const rows = listings
+    .flatMap((listing) => listing.sales.map((sale) => ({ listing, sale })))
     .sort((a, b) => b.sale.time - a.sale.time)
 
   function download() {
     const csv = [
       'Period (UTC),Server,Median,Lowest,Highest,Sold',
-      ...rows.map(({ listing, sale }) => [
-        new Date(sale.time).toISOString(), listing.name, sale.median, sale.low, sale.high, sale.sold,
-      ].join(',')),
+      ...rows.map(({ listing, sale }) =>
+        [new Date(sale.time).toISOString(), listing.name, sale.median, sale.low, sale.high, sale.sold].join(
+          ',',
+        ),
+      ),
     ].join('\r\n')
     const link = document.createElement('a')
     link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
-    link.download = `${item.name}-sales.csv`
+    link.download = `${item.name || 'Item'}-sales.csv`
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 1000)
   }
@@ -53,19 +59,27 @@ function SalesPeriods({ listings, item }: { listings: Listing[]; item: TradeItem
   return (
     <>
       <Button onClick={download}>Download CSV</Button>
-      <details className="order-last w-full" onToggle={event => setExpanded(event.currentTarget.open)}>
-        <summary className="cursor-pointer text-[#94ddff] hover:text-white">Every sale period ({rows.length})</summary>
+      <details className="order-last w-full" onToggle={(event) => setExpanded(event.currentTarget.open)}>
+        <summary className="cursor-pointer text-[#94ddff] hover:text-white">
+          Every sale period ({rows.length})
+        </summary>
         {expanded && (
           <ScrollArea axis="horizontal" className="mt-1 border border-[#164d6e] bg-[#000305]">
             <table className={tableStyle}>
               <thead>
-                <tr>{['Period', 'Server', 'Median', 'Lowest', 'Highest', 'Sold'].map(label => <th key={label}>{label}</th>)}</tr>
+                <tr>
+                  {['Period', 'Server', 'Median', 'Lowest', 'Highest', 'Sold'].map((label) => (
+                    <th key={label}>{label}</th>
+                  ))}
+                </tr>
               </thead>
               <tbody>
                 {rows.map(({ listing, sale }) => (
                   <tr key={listing.name + sale.time}>
                     <td>{formatPeriod.format(sale.time)}</td>
-                    <td><ServerLabel listing={listing} /></td>
+                    <td>
+                      <ServerLabel listing={listing} />
+                    </td>
                     <td>{number.format(sale.median)} ¤</td>
                     <td>{number.format(sale.low)} ¤</td>
                     <td>{number.format(sale.high)} ¤</td>
@@ -89,78 +103,141 @@ function ServerListings({ listings, selected }: { listings: Listing[]; selected:
         <table className={tableStyle}>
           <thead>
             <tr>
-              {['Server', 'Units', 'Price', 'Market', 'Sold 7d', 'Median 7d', 'Sold 30d', 'Median 30d', 'Last sold']
-                .map(label => <th key={label}>{label}</th>)}
+              {[
+                'Server',
+                'Units',
+                'Price',
+                'Market',
+                'Sold 7d',
+                'Median 7d',
+                'Sold 30d',
+                'Median 30d',
+                'Last sold',
+                'Snapshot UTC',
+              ].map((label) => (
+                <th key={label}>{label}</th>
+              ))}
             </tr>
           </thead>
           <tbody>
-            {listings.map(listing => (
-              <tr key={listing.name} className={selected === listing.name ? 'bg-[#03253b] shadow-[inset_3px_0_#3ed3f4]' : ''}>
-                <td className="text-[#f4fbff]"><ServerLabel listing={listing} /></td>
-                <td>{number.format(listing.units)}</td>
-                <td>{number.format(listing.lowest)} ¤</td>
-                <td>{number.format(listing.market)} ¤</td>
-                <td>{number.format(listing.sold7d)}</td>
-                <td>{number.format(listing.median7d)} ¤</td>
-                <td>{number.format(listing.sold30d)}</td>
-                <td>{number.format(listing.median30d)} ¤</td>
-                <td>{formatDate.format(listing.lastSold)}</td>
+            {listings.map((listing) => (
+              <tr
+                key={listing.name}
+                className={selected === listing.name ? 'bg-[#03253b] shadow-[inset_3px_0_#3ed3f4]' : ''}
+              >
+                <td className="text-[#f4fbff]">
+                  <ServerLabel listing={listing} />
+                </td>
+                <td>{fmt(listing.units)}</td>
+                <td>{fmt(listing.lowest)} ¤</td>
+                <td>{fmt(listing.market)} ¤</td>
+                <td>{fmt(listing.sold7d)}</td>
+                <td>{fmt(listing.median7d)} ¤</td>
+                <td>{fmt(listing.sold30d)}</td>
+                <td>{fmt(listing.median30d)} ¤</td>
+                <td>{listing.lastSold ? formatDate.format(listing.lastSold) : '—'}</td>
+                <td>{formatPeriod.format(listing.asOf)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </ScrollArea>
-      <p className="mt-0.5 text-[13px] text-[#0098e5]">Prices are credits per unit.</p>
+      <p className="mt-0.5 text-[13px] text-[#0098e5]">
+        Prices are credits per unit. Snapshot times are UTC.
+      </p>
     </section>
   )
 }
 
-type MarketDialogProps = {
-  item: TradeItem
-  color: string
-  onClose: () => void
-}
-
-export function MarketDialog({ item, color, onClose }: MarketDialogProps) {
-  const [listings] = useState(() => mockListings(item))
-  const [selected, setSelected] = useState('Satele Shan')
+export function MarketDialog(props: Context & { onClose: () => void }) {
+  const { item, onClose, data, book } = props
+  const color = qualityColor(item.quality)
+  const [periods, setPeriods] = useState<Awaited<ReturnType<typeof historyFor>>>()
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    historyFor(item.id, controller.signal)
+      .then(setPeriods)
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true)
+      })
+    return () => controller.abort()
+  }, [item.id])
+  const listings: Listing[] = data.books.map(({ server, rows }, i) => ({
+    ...rows.get(item.id),
+    name: server.name,
+    asOf: server.asOf,
+    color: ['#338ced', '#ff711c', '#00a888', '#d28e05', '#e24d8b', '#0aac23'][i % 6],
+    sales: periods?.[server.id] ?? [],
+  }))
+  const end = Math.max(
+    0,
+    ...listings.map((l) => l.asOf),
+    ...listings.flatMap((l) => l.sales.map((s) => s.time)),
+  )
+  const [selected, setSelected] = useState(book?.server.name ?? '')
   const [days, setDays] = useState(30)
   const [logScale, setLogScale] = useState(true)
   const visible = listings
-    .filter(listing => !selected || listing.name === selected)
-    .map(listing => ({ ...listing, sales: listing.sales.filter(sale => sale.time >= end - days * day) }))
+    .filter((listing) => !selected || listing.name === selected)
+    .map((listing) => ({
+      ...listing,
+      sales: listing.sales.filter((sale) => !days || sale.time >= end - days * day),
+    }))
 
   return (
     <Modal title="Galactic Trade Network" onClose={onClose}>
-      <div className="mb-3.5 flex items-center gap-3.5">
-        <div aria-hidden="true" className="grid size-14 shrink-0 place-items-center rounded-xs border-2 bg-[#000a14]" style={{ color }}>
-          <svg viewBox="0 0 52 52" className="size-full">
-            <path fill="#244360" d="M4 28 12 9 31 3 48 18 42 39 20 48 6 42Z" />
-            <path fill="#60c5da" d="M12 9 31 3 29 18 18 29 4 28Z" />
-            <path fill="#7f5882" d="M31 3 48 18 29 18 18 29Z" />
-            <path fill="#d9e7fa" d="M7 39 24 11 41 13 29 21 38 25 15 44Z" />
-            <path fill="#5c345a" d="M11 38 25 14 33 14 23 23 31 26 15 40Z" />
-            <path fill="none" stroke="#fc91bf" strokeWidth="1.5" d="M3 32Q28 2 44 14T12 44Q0 42 16 25" />
-            <path fill="#fff" d="M35 6l1 7 6 1-6 1-1 7-1-7-6-1 6-1Z" />
-          </svg>
-        </div>
-        <div className="bg-black px-2.5 py-1">
-          <h3 style={{ color }} className="mb-1 font-sans text-xl leading-[1.2] font-bold underline underline-offset-4">
+      <div className="mb-3 flex items-center gap-3 rounded-md border border-[#254960] bg-[#00060b] p-3 max-sm:p-2">
+        <ItemIcon item={item} />
+        <div className="min-w-0 wrap-anywhere">
+          <h3 style={{ color }} className="mb-1 font-sans text-xl leading-tight font-bold">
             {item.name}
           </h3>
-          <p className="text-[#3ed3f4]">
-            <span className="capitalize">{item.quality}</span>
-            {item.name === 'Premium Data Spike' ? ' · Level 102 · Crafting Material › Slicing' : ` · ${item.category}`}
-            {' · Vendor price '}{number.format(item.vendor)} ¤
+          <p className="text-[#58dafa]">
+            {[
+              qualityName(item.quality),
+              categoryLabel(item),
+              item.kind !== item.category && item.kind !== item.sub && item.kind,
+              item.skillName !== item.sub && item.skillName,
+            ]
+              .filter((x) => x && x !== '—')
+              .join(' · ')}
+          </p>
+          <p className="text-[#bbd9ec]">
+            {[
+              item.level != null && 'Level ' + item.level,
+              item.grade != null && 'Grade ' + item.grade,
+              item.itemLevel != null && item.itemLevel !== item.level && 'Item level ' + item.itemLevel,
+              item.rating != null && 'Rating ' + item.rating,
+              item.vendor != null && 'Vendor ' + fmt(item.vendor) + ' ¤',
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+          <p>
+            {item.description}{' '}
+            {item.detailUrl && (
+              <a className="underline" href={item.detailUrl} target="_blank" rel="noreferrer">
+                Jedipedia ↗
+              </a>
+            )}
           </p>
         </div>
       </div>
+      <Acquisition {...props} book={data.books.find((b) => b.server.name === selected)} />
       <section aria-label="Price history" className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <h4 className={`${heading} w-full`}>Price history</h4>
-        <div role="group" aria-label="Server" className="flex w-full flex-wrap gap-1.5 rounded border border-[#0d4f70] bg-[#000309] p-[3px]">
-          {['', ...listings.map(listing => listing.name)].map((name, index) => (
+        <div
+          role="group"
+          aria-label="Server"
+          className="flex w-full flex-wrap gap-1.5 rounded border border-[#0d4f70] bg-[#000309] p-[3px]"
+        >
+          {['', ...listings.map((listing) => listing.name)].map((name, index) => (
             <button
-              type="button" key={name} aria-pressed={selected === name} onClick={() => setSelected(name)}
+              type="button"
+              key={name}
+              aria-pressed={selected === name}
+              onClick={() => setSelected(name)}
               className="
                 flex h-9 grow items-center justify-center rounded border border-[#0d4f70] px-3
                 bg-[linear-gradient(#000a17,#000309)] whitespace-nowrap text-[#3ed3f4] uppercase
@@ -173,22 +250,46 @@ export function MarketDialog({ item, color, onClose }: MarketDialogProps) {
             </button>
           ))}
         </div>
-        {ranges.map(range => (
-          <Button key={range.days} aria-pressed={days === range.days} onClick={() => setDays(range.days)}
-            className="h-7 px-2.5 aria-pressed:border-[#11a9c5] aria-pressed:bg-[#063e59] aria-pressed:text-white">
+        {ranges.map((range) => (
+          <Button
+            key={range.days}
+            aria-pressed={days === range.days}
+            onClick={() => setDays(range.days)}
+            className="h-7 px-2.5 aria-pressed:border-[#11a9c5] aria-pressed:bg-[#063e59] aria-pressed:text-white"
+          >
             {range.label}
           </Button>
         ))}
-        <Checkbox checked={logScale} onChange={setLogScale} label="Log scale"
-          className="mx-2 has-[:checked]:text-[#c8ecff] [&_input:checked]:bg-[#e9bd54]" />
+        <Checkbox
+          checked={logScale}
+          onChange={setLogScale}
+          label="Log scale"
+          className="mx-2 has-[:checked]:text-[#c8ecff] [&_input:checked]:bg-[#e9bd54]"
+        />
         <SalesPeriods listings={visible} item={item} />
         <div className="w-full">
           <h5 className="font-sans text-[15px] font-bold text-[#f4fbff]">Median price per sale period</h5>
           <p className="mb-1 text-[#0098e5]">
-            Each point shows the median unit price for a sale period. Lines connect periods up to three days apart.
+            Each point shows the median unit price for a sale period. Lines connect periods up to three days
+            apart.
             {selected && ' The thin vertical lines show the lowest and highest prices for each period.'}
           </p>
-          <MarketCharts listings={visible} days={days} logScale={logScale} />
+          {visible.some((l) => l.sales.length) ? (
+            <MarketCharts
+              end={end}
+              listings={visible}
+              days={
+                days ||
+                Math.max(
+                  1,
+                  Math.ceil((end - Math.min(...visible.flatMap((l) => l.sales.map((x) => x.time)))) / day),
+                )
+              }
+              logScale={logScale}
+            />
+          ) : (
+            <p>{failed ? 'History unavailable' : periods ? 'No sales in this period' : 'Loading history…'}</p>
+          )}
         </div>
       </section>
       <ServerListings listings={listings} selected={selected} />
