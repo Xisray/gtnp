@@ -77,9 +77,11 @@ export function Table<Row>({ label, columns, rows, rowKey, sort, setSort, multi,
       panel.showPopover()
       const box = panel.getBoundingClientRect()
       const bounds = next.getBoundingClientRect()
-      const x = Math.min(window.innerWidth - box.width - 6, Math.max(6, event.clientX - box.width / 2))
-      const y =
-        bounds.bottom + box.height + 10 < window.innerHeight ? bounds.bottom + 5 : bounds.top - box.height - 5
+      const gap = 6
+      const centered = bounds.left + (bounds.width - box.width) / 2
+      const x = Math.min(window.innerWidth - box.width - gap, Math.max(gap, centered))
+      const above = bounds.top - box.height - gap
+      const y = above >= gap ? above : bounds.bottom + gap
       panel.style.left = x + 'px'
       panel.style.top = y + 'px'
     }
