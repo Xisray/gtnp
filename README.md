@@ -1,32 +1,42 @@
-# React + TypeScript + Vite
+# GTNP · Galactic Trade Network Profit
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+GTNP helps Star Wars: The Old Republic players compare GTN prices, plan crafting runs and track profit from sales.
 
-Currently, two official plugins are available:
+[Open the market](https://xisray.github.io/gtnp/) · [Track income](https://xisray.github.io/gtnp/income) · [Market guide](docs/market.md)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Plan a batch and track sales
 
-## React Compiler
+1. In **Market**, select a server and search for an item. Compare the lowest listing with the market price and recent sales. Save filters as a preset or download the filtered table as CSV.
+2. Open the item to compare servers and inspect its price history. For crafted items, review the material tree and choose which ingredients to buy, gather or craft.
+3. Set your profession levels and companion count to estimate completion time. Record mission rewards and crafting yields to refine the estimates.
+4. In **Income**, enter a batch and review the suggested purchases. Adjust quantities and prices to match what you paid. Record partial sales as they happen. GTNP allocates costs across the batch and shows potential profit separately from profit on sold units.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+The browser loads [Jedipedia GTN snapshots](https://swtorfiles.jedipedia.net/observed/gtn.json) and price history over the network. Listings may change between snapshots.
 
-## Expanding the Oxlint configuration
+GTNP saves your income, observations, presets and settings in browser local storage. Export a JSON backup before switching browsers or clearing site data. Import replaces the sections shown in the confirmation dialog. A market CSV contains table data only.
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+## Run locally
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+Use Node.js 24 or later and npm. GitHub Actions uses Node.js 26.
+
+```sh
+npm ci
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Open the URL printed by Vite, normally [localhost:5173/gtnp/](http://localhost:5173/gtnp/).
+
+Development and production builds download the crew catalog from Jedipedia if `public/crew.json` is missing. If the download fails, the market can still run. Use `npm run catalog` to retry or refresh recipes and missions after a game patch.
+
+## Verify and deploy
+
+```sh
+npm test
+npm run lint
+npm run build
+npm run preview
+```
+
+The build type-checks the project, bundles it into `dist/` and copies `index.html` to `404.html` so direct item links work on GitHub Pages.
+
+Pushes to `main` trigger the [Pages workflow](.github/workflows/pages.yml). It runs tests, lint and the build, verifies the catalog and publishes `dist/`. For a different hosting path, update `base` in [vite.config.ts](vite.config.ts).
