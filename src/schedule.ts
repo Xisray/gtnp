@@ -186,16 +186,35 @@ function atDeadline(jobs: Map<string, Job>, earliest: Dispatch[], horizon: numbe
   // several units catches unavoidable gaps between indivisible runs.
   const units = new Set<number>()
   for (const t of tasks)
-    for (let k = 1; k <= 16; k++) {
+    for (let k = 1; k <= (capacity <= 3 ? 2 : 16); k++) {
       if (t.duration % k === 0) units.add(t.duration / k)
     }
   type Batch = { index: number; end: number; count: number }
   const path: Dispatch[] = []
   const failed = new Set<string>()
 
+  // In reverse, completed crafts release missions. Missions of equal
+  // duration release nothing and have identical deadlines. Their labels
+  // matter for the trace, but not for feasibility of the remaining work.
+  const groups = tasks.map((task, i) =>
+    task.inputs.length ? i : tasks.findIndex((t) => !t.inputs.length && t.duration === task.duration),
+  )
+  function stateKey(now: number, left: number[], active: Batch[]) {
+    const totals = tasks.map(() => 0)
+    left.forEach((n, i) => {
+      totals[groups[i]] += n
+    })
+    const running = new Map<number, number>()
+    for (const a of active) {
+      const key = a.end * (tasks.length + 1) + (tasks[a.index].inputs.length ? a.index + 1 : 0)
+      running.set(key, (running.get(key) ?? 0) + a.count)
+    }
+    return now + ':' + totals.join() + ':' + [...running].sort((a, b) => a[0] - b[0]).join()
+  }
+
   function search(now: number, left: number[], active: Batch[]): boolean {
     if (!left.some(Boolean)) return true
-    const key = JSON.stringify([now, left, active])
+    const key = stateKey(now, left, active)
     if (failed.has(key)) return false
     const unfinished = left.slice()
     let free = capacity
@@ -372,7 +391,7 @@ function atDeadline(jobs: Map<string, Job>, earliest: Dispatch[], horizon: numbe
       return false
     }
     if (assign(0, free, available)) return true
-    if (failed.size < 50000) failed.add(key)
+    if (failed.size < 500000) failed.add(key)
     return false
   }
   if (
@@ -387,8 +406,58 @@ function atDeadline(jobs: Map<string, Job>, earliest: Dispatch[], horizon: numbe
 
 export function dispatchPlan(root: string, jobs: Map<string, Job>, workers = Infinity) {
   let entries: Dispatch[] = []
-  const { time, exact } = schedule(root, jobs, workers, entries)
-  if (workers === Infinity) {
+  const initial = schedule(root, jobs, workers, entries)
+  let time = initial.time
+  if (workers !== Infinity && !initial.exact) {
+    // The catalog's fast schedule is only an upper bound. An optimal
+    // left-shifted schedule starts at completions, hence all its times
+    // are multiples of the greatest common divisor of the durations.
+    const earliest: Dispatch[] = []
+    const critical = schedule(root, jobs, Infinity, earliest).time
+    let work = 0
+    let tick = 0
+    for (const { id, parallel } of earliest) {
+      let duration = jobs.get(id)!.duration
+      work += duration * parallel
+      while (duration) [tick, duration] = [duration, tick % duration]
+    }
+    const last = jobs.get(root)!
+    const tail = last.runs === 1 ? last.duration : 0
+    let low = Math.max(critical / tick, Math.ceil((work - tail) / workers / tick) + tail / tick)
+    let high = time / tick
+    if (!Number.isSafeInteger(high)) throw new RangeError('Order duration exceeds safe precision')
+    // A critical chain contains whole runs and ends with a root run.
+    // Skip gaps between possible chain lengths when the set is small.
+    const sums = new Set([last.duration / tick])
+    outer: for (const { id, parallel } of earliest) {
+      const duration = jobs.get(id)!.duration / tick
+      let remaining = parallel - Number(id === root)
+      for (let size = 1; remaining; size *= 2) {
+        const take = Math.min(size, remaining)
+        remaining -= take
+        for (const sum of [...sums]) {
+          if (sum + take * duration <= high) sums.add(sum + take * duration)
+          if (sums.size > 20000) break outer
+        }
+      }
+    }
+    sums.add(high)
+    const candidates =
+      sums.size > 20000 ? null : [...sums].filter((n) => n >= low && n <= high).sort((a, b) => a - b)
+    if (candidates) {
+      low = 0
+      high = candidates.length - 1
+    }
+    while (low < high) {
+      const mid = low + Math.floor((high - low) / 2)
+      const candidate = atDeadline(jobs, earliest, (candidates?.[mid] ?? mid) * tick, workers)
+      if (candidate) {
+        entries = candidate
+        high = mid
+      } else low = mid + 1
+    }
+    time = (candidates?.[high] ?? high) * tick
+  } else if (workers === Infinity) {
     // All batches start as soon as their inputs finish. Count concurrent runs,
     // releasing companions before assigning new work at the same instant.
     const earliest = entries
@@ -417,5 +486,5 @@ export function dispatchPlan(root: string, jobs: Map<string, Job>, workers = Inf
     }
     rememberMinimum(root, jobs, { entries, workers, time })
   }
-  return { entries, workers, time, exact }
+  return { entries, workers, time, exact: true }
 }

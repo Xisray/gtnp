@@ -409,3 +409,38 @@ test('minimum crew compresses long sequences without recursive calls per run', (
   assert.equal(route.time, 100001)
   assert.deepEqual(route.entries.find(e => e.id === 'short'), { id: 'short', start: 0, parallel: 1, waves: 100000 })
 })
+
+test('manual crew minimizes duration for the three-tier Artifice recipe without a prior unlimited search', () => {
+  const jobs = new Map()
+  let previous
+  for (const [id, runs, duration] of [['premium',6,215],['prototype',3,245],['artifact',1,275]]) {
+    const inputs = [1610,6430,6430].map((seconds, i) => {
+      const itemId = id+i
+      jobs.set(itemId, { runs, duration: seconds*1000, yield: 1, inputs: [] })
+      return { itemId, quantity: 1 }
+    })
+    if (previous) inputs.push({itemId:previous, quantity:jobs.get(previous).runs/runs})
+    jobs.set(id, {runs,duration:duration*1000,yield:1,inputs})
+    previous=id
+  }
+  const route = dispatchPlan('artifact', jobs, 8)
+  assert.equal(route.time, 19810000)
+  checkDispatch(jobs, route)
+  const faster = dispatchPlan('artifact', jobs, 7)
+  assert.equal(faster.time, 21420000)
+  assert.equal(faster.exact, true)
+  checkDispatch(jobs, faster)
+})
+
+test('fixed crew interleaves large orders instead of rounding each material up to a whole wave', () => {
+  const jobs = new Map([
+    ['a', { runs: 501, duration: 10, yield: 1, inputs: [] }],
+    ['b', { runs: 1, duration: 10, yield: 1, inputs: [] }],
+    ['root', { runs: 1, duration: 5, yield: 1, inputs: [
+      { itemId: 'a', quantity: 501 }, { itemId: 'b', quantity: 1 },
+    ] }],
+  ])
+  const route = dispatchPlan('root', jobs, 2)
+  assert.equal(route.time, 2515)
+  checkDispatch(jobs, route)
+})
