@@ -150,3 +150,49 @@ test('Trainer beats a schematic of the same skill only when available, manual ch
   assert.equal(selectPath([schematic, { ...trainer, skillId: 'other' }]), schematic)
   assert.equal(selectPath(availablePaths(id, settings.index, { [recipe.skillId]: 119 })), undefined)
 })
+
+test('Companions respect dependencies, including the 105 second critical path', () => {
+  const { settings, calculate } = setup()
+  function craft(itemId, seconds, ...inputs) {
+    const r = { ...recipe, id: itemId, timeMs: seconds * 1000, output: { itemId, quantity: 1 },
+      materials: inputs.map(itemId => ({ itemId, quantity: 1 })) }
+    settings.index.outputs.set(itemId, [r])
+    return r
+  }
+  const root = craft(id, 60, 'B', 'C', 'G')
+  craft('B', 30, 'D', 'E')
+  craft('C', 25)
+  craft('G', 5)
+  craft('D', 15)
+  craft('E', 5)
+  for (const [companions, seconds] of [[undefined, 105], [2, 105], [1, 140]]) {
+    settings.companions = companions
+    const x = calculate(root, 'self-supply')
+    assert.equal(x.totalTimeMs, 140000)
+    assert.equal(x.crewTimeMs, seconds * 1000)
+    assert.equal(x.exact, true)
+  }
+  settings.companions = 2
+  for (const key of ['B', 'C', 'G']) craft(key, 30)
+  assert.equal(calculate(root, 'self-supply').crewTimeMs, 120000)
+})
+
+test('Requested units use whole batches and sell only the target, observations replace assumptions', () => {
+  const { settings, calculate } = setup()
+  settings.quantities = { [id]: 5 }
+  settings.companions = 2
+  const root = { ...recipe, output: { itemId: id, quantity: null }, materials: [{ itemId: crystal, quantity: 4 }] }
+  settings.index.drops.set(crystal, [{ ...mission, drops: null }])
+  const run = () => calculate(root, 'self-supply')
+  assert.equal(run().scenario.plan.source.assumed, true)
+  assert.equal(run().cost, 5 * mission.cost)
+  settings.craftYields = { [root.id]: 2 }
+  const x = run()
+  assert.equal(x.netRevenue, 5 * 1272)
+  assert.equal(x.cost, 3 * mission.cost)
+  assert.equal(x.scenario.plan.source.inputs[0].quantity, 12)
+  assert.equal(x.scenario.plan.source.inputs[0].source.assumed, true)
+  settings.notes[mission.id] = { runs: [{ outcome: 'normal', rewards: [{ itemId: crystal, quantity: 6 }] }] }
+  assert.equal(run().cost, 2 * mission.cost)
+  assert.equal(run().crewTimeMs, mission.timeMs + 2 * recipe.timeMs)
+})

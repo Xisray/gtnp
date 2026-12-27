@@ -3,10 +3,11 @@ import type { ItemStack } from './crew'
 
 export type Acquisition =
   | { type: 'buy'; unitPrice: Credits | null; availableUnits: number | null }
-  | { type: 'craft'; recipeId: RecipeId; runs: number; inputs: AcquisitionStep[] }
+  | { type: 'craft'; recipeId: RecipeId; units: number; assumed: boolean; runs: number; inputs: AcquisitionStep[] }
   | {
     type: 'mission'
     missionId: MissionId
+    assumed: boolean
     expectedRuns: number | null
     // Yield of the item in this acquisition step only.
     expectedUnitsPerRun: number | null
@@ -36,6 +37,8 @@ export interface ProfitEstimate {
   cost: Credits | null
   netRevenue: Credits | null
   totalTimeMs: number | null
+  crewTimeMs: number | null
+  exact: boolean
   profitPerBatch: Credits | null
   profitPerUnit: Credits | null
   profitPerHour: Credits | null

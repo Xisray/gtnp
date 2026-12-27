@@ -30,7 +30,7 @@ export type RecipeSource =
 export interface Recipe extends Activity {
   id: RecipeId
   timeMs: number
-  output: ItemStack
+  output: { itemId: ItemId; quantity: number | null }
   materials: ItemStack[]
   sources: RecipeSource[]
 }

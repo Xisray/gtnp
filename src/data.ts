@@ -1,4 +1,4 @@
-import { materialDetails, parseMaterial } from './materials'
+import { materialDetails, missionMatch, parseMaterial } from './materials'
 import type { Item, Server, ServerQuote, AllServersQuote, SalePeriod, Taxonomy } from './models/gtn'
 import type { CrewCatalog, Mission, Recipe, MissionSupplement } from './models/crew'
 
@@ -74,7 +74,7 @@ export function normalize(server: Server, s: Snapshot, fqns: Record<string, stri
   }
   return { server: { ...server, asOf: s.asOf }, quotes, rows }
 }
-export function indexCrew(crew: Crew, notes: Notes) {
+export function indexCrew(crew: Crew, notes: Notes, products?: Map<string, Product>) {
   const outputs = new Map<string, Recipe[]>(),
     inputs = new Map<string, Recipe[]>(),
     drops = new Map<string, Mission[]>()
@@ -95,7 +95,17 @@ export function indexCrew(crew: Crew, notes: Notes) {
   }
   const gathering = new Map<string, Crew['locations']>()
   for (const l of crew.locations) if (l.itemId) append(gathering, l.itemId, l)
-  return { outputs, inputs, drops, gathering }
+  const suggestions = new Map<string, Mission[]>()
+  const bySkill = new Map<string, Mission[]>()
+  for (const m of crew.missions) append(bySkill, m.skillId + ':' + m.grade, m)
+  for (const id of inputs.keys()) {
+    const item = products?.get(id)
+    if (!item?.skillId || item.grade == null) continue
+    for (const m of bySkill.get(item.skillId + ':' + item.grade) ?? []) {
+      if (!drops.get(id)?.includes(m) && missionMatch(item, m)) append(suggestions, id, m)
+    }
+  }
+  return { outputs, inputs, drops, gathering, suggestions }
 }
 function displayName(name?: string | null) {
   return !name || /^\d{16,}$|^(?:itm|schem)\./i.test(name) ? 'Unknown item' : name
