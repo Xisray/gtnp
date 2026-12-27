@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 166 40">
+  <defs>
+    <linearGradient id="silver" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#f6fdff"/>
+      <stop offset=".44" stop-color="#d6f4ff"/>
+      <stop offset="1" stop-color="#68c7eb"/>
+    </linearGradient>
+    <linearGradient id="orbit">
+      <stop stop-color="#4fbbeb"/>
+      <stop offset="1" stop-color="#8fffe1"/>
+    </linearGradient>
+  </defs>
+  <g fill="url(#silver)">
+    <path d="M40 5 41 14C38 7 34 4 27 4 17 4 12 11 12 20s6 16 16 16c3 0 6-1 8-2V24l-5-2h11v13c-4 2-9 3-15 3C14 38 5 31 5 20S14 2 27 2c5 0 10 1 13 3Z"/>
+    <path d="M48 3h35l1 8-5-6H69v30l5 2H57l5-2V5H52l-5 6Z"/>
+    <path d="M87 3h10l26 25V5l-5-2h13l-5 2v33h-2L94 9v26l5 2H86l5-2V6Z"/>
+    <path fill-rule="evenodd" d="M134 3h16c10 0 15 4 15 10s-6 11-16 11h-4v11l5 2h-16l5-2V5Zm11 2v17h3c7 0 10-3 10-9s-3-8-10-8Z"/>
+  </g>
+  <path fill="url(#orbit)" d="M13 8C4 13 0 20 1 25c2 9 24 6 46-8C25 35 0 38 0 25 0 19 5 12 13 8Z"/>
+  <path fill="#90ffe2" d="M49 10c.7 5.6 1.4 6.3 7 7-5.6.7-6.3 1.4-7 7-.7-5.6-1.4-6.3-7-7 5.6-.7 6.3-1.4 7-7Z"/>
+</svg>

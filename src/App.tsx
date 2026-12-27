@@ -7,6 +7,8 @@ import { Button } from './components/Button'
 import { Checkbox } from './components/Checkbox'
 import { Choice } from './components/Choice'
 import { Input } from './components/Input'
+import { Header } from './components/Header'
+import { Logo } from './components/Logo'
 import { ColumnPicker } from './components/ColumnPicker'
 import { Presets } from './components/Presets'
 import { presetValues } from './presets'
@@ -171,6 +173,35 @@ function Market({ data }: { data: Data }) {
   }, [rows, cats, query, selection, order, equalWeight])
   const product = products.get(id)
   const income = id === 'income'
+  const navigation = (
+    <nav aria-label="Trade network" className="
+      ml-8 flex h-10 shrink-0 gap-2 text-sm sm:max-md:ml-4
+      max-sm:absolute max-sm:top-full max-sm:left-0 max-sm:mt-0.5 max-sm:ml-0 max-sm:w-screen
+      max-sm:justify-center max-sm:border-b max-sm:border-[#164d6e] max-sm:bg-[#021726]
+    ">
+      {['', 'income'].map(path => (
+        <a
+          key={path}
+          href={base + path + url.search}
+          aria-current={path === (income ? 'income' : '') ? 'page' : undefined}
+          onClick={event => {
+            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return
+            event.preventDefault()
+            if (path !== id) open(path)
+          }}
+          className="
+            flex items-center justify-center rounded-t border-b-2 border-transparent px-4 font-bold sm:max-md:px-2
+            tracking-wider text-[#7cc8e8] uppercase hover:bg-[#78c8f014] hover:text-white
+            focus-visible:outline-2 focus-visible:outline-[#f5d100] max-sm:flex-1
+            aria-[current=page]:border-[#70e4bd] aria-[current=page]:text-[#92ffc3]
+            aria-[current=page]:bg-[linear-gradient(transparent,#70e4bd20)]
+          "
+        >
+          {path ? 'Income' : 'Market'}
+        </a>
+      ))}
+    </nav>
+  )
   const market = !income && (
     <>
       <div className="flex min-h-0 shrink-0 flex-wrap items-end gap-2 overflow-y-auto [max-height:max(4rem,calc(100dvh-17rem))] max-sm:gap-1.5 max-sm:text-xs max-sm:[&_button:not([role])]:px-1.5 max-sm:[max-height:58dvh]">
@@ -262,39 +293,35 @@ function Market({ data }: { data: Data }) {
     </>
   )
   return (
-    <div className="flex h-dvh flex-col overflow-hidden">
+    <div className="flex h-dvh flex-col overflow-hidden [&>header]:shrink-0">
+      <Header
+        left={
+          <>
+            <div className="@container min-w-0 max-w-[166px] flex-1"><Logo /></div>
+            {navigation}
+          </>
+        }
+        right={
+          <div className="flex items-center gap-x-5 text-xs text-[#93b5cd] max-lg:flex-col max-lg:items-end max-sm:text-[10px]">
+            <strong className="text-[#b2eaff] tabular-nums">
+              {fmt(sorted.length)} items · {fmt(sorted.reduce((sum, r) => sum + (r.units ?? 0), 0))} units
+            </strong>
+            <span>
+              {book
+                ? new Date(book.server.asOf).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
+                : 'All servers'}{' '}
+              ·{' '}
+              <a className="underline" href="https://swtor.jedipedia.net/en/galactic-trade-network">
+                Jedipedia
+              </a>
+            </span>
+            <span>
+              Patch <strong className="text-[#d3efff]">{crew.patch}</strong>
+            </span>
+          </div>
+        }
+      />
       <main className="flex min-h-0 flex-1 flex-col gap-2 p-3 text-sm text-[#b2eaff] max-sm:gap-1.5 md:p-6">
-        <div className="flex items-center gap-x-5 text-xs text-[#93b5cd] max-lg:flex-col max-lg:items-end max-sm:text-[10px]">
-          <strong className="text-[#b2eaff] tabular-nums">
-            {fmt(sorted.length)} items · {fmt(sorted.reduce((sum, r) => sum + (r.units ?? 0), 0))} units
-          </strong>
-          <span>
-            {book
-              ? new Date(book.server.asOf).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
-              : 'All servers'}{' '}
-            ·{' '}
-            <a className="underline" href="https://swtor.jedipedia.net/en/galactic-trade-network">
-              Jedipedia
-            </a>
-          </span>
-          <span>
-            Patch <strong className="text-[#d3efff]">{crew.patch}</strong>
-          </span>
-        </div>
-        <nav aria-label="Trade network" className="flex shrink-0 gap-5 border-b border-[#164d6e]">
-          {['', 'income'].map(path => (
-            <a key={path} href={base + path + url.search}
-              aria-current={path === (income ? 'income' : '') ? 'page' : undefined}
-              onClick={event => {
-                if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return
-                event.preventDefault()
-                if (path !== id) open(path)
-              }}
-              className="cursor-pointer border-b-2 border-transparent px-2 pb-2 font-bold tracking-wider text-[#7cc8e8] uppercase hover:text-white aria-current:border-[#70e4bd] aria-current:text-[#92ffc3]">
-              {path ? 'Income' : 'Market'}
-            </a>
-          ))}
-        </nav>
         {income ? <Income data={data} server={book?.server.name} /> : market}
       </main>
       {!income && id &&
