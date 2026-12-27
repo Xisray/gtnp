@@ -17,7 +17,7 @@ export function ProfitPotential({ ctx, root, strategy }: {
     <div className="mt-2 space-y-1.5 border-t border-[#195473] pt-2 text-[13px] tabular-nums">
       <div className="flex flex-wrap justify-between gap-1">
         <strong className="text-[#ffce69]">Profit potential</strong>
-        <span className="text-[#95bdd3]">Crew ×{settings.companions ?? '∞'}</span>
+        <span className="text-[#95bdd3]">Crew ×{settings.companions == null ? '∞' : fmt(settings.companions)}</span>
       </div>
       {(['unit', 'hour'] as const).map(metric => {
         const point = best[metric]

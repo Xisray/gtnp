@@ -1,3 +1,4 @@
+import { fmt } from '../columns'
 import { ProfessionLevels } from './ProfessionLevels'
 import type { Levels } from '../paths'
 import { Fragment, useState } from 'react'
@@ -136,7 +137,7 @@ export function MarketFilters({
             })}
           </div>
           <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#164d6e] pt-3">
-            <strong className="mr-auto text-[#ffce69]">{count.toLocaleString('en-US')} items</strong>
+            <strong className="mr-auto text-[#ffce69]">{fmt(count)} items</strong>
             <Button
               onClick={() =>
                 update(

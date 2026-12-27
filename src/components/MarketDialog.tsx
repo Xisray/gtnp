@@ -17,7 +17,6 @@ const ranges = [
   { label: '1 year', days: 365 },
   { label: 'All', days: 0 },
 ]
-const number = new Intl.NumberFormat('en-US')
 const heading = 'font-sans text-sm leading-[1.2] font-bold tracking-[.06em] text-[#ffbb29] uppercase'
 const tableStyle = `
   w-full whitespace-nowrap text-right tabular-nums text-[#b2eaff]
@@ -62,7 +61,7 @@ function SalesPeriods({ listings, item }: { listings: Listing[]; item: Product }
       <Button onClick={download}>Download CSV</Button>
       <details className="order-last w-full" onToggle={(event) => setExpanded(event.currentTarget.open)}>
         <summary className="cursor-pointer text-[#94ddff] hover:text-white">
-          Every sale period ({rows.length})
+          Every sale period ({fmt(rows.length)})
         </summary>
         {expanded && (
           <ScrollArea axis="horizontal" className="mt-1 border border-[#164d6e] bg-[#000305]">
@@ -81,10 +80,10 @@ function SalesPeriods({ listings, item }: { listings: Listing[]; item: Product }
                     <td>
                       <ServerLabel listing={listing} />
                     </td>
-                    <td>{number.format(sale.median)} ¤</td>
-                    <td>{number.format(sale.low)} ¤</td>
-                    <td>{number.format(sale.high)} ¤</td>
-                    <td>{number.format(sale.sold)}</td>
+                    <td>{fmt(sale.median)} ¤</td>
+                    <td>{fmt(sale.low)} ¤</td>
+                    <td>{fmt(sale.high)} ¤</td>
+                    <td>{fmt(sale.sold)}</td>
                   </tr>
                 ))}
               </tbody>

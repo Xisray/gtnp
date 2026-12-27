@@ -192,7 +192,7 @@ export function MaterialTree({
                 }
               >
                 <summary className="cursor-pointer py-1.5 pl-2 text-[13px] text-[#64dcff] hover:text-white">
-                  Subcomponents ({craft.inputs.length})
+                  Subcomponents ({fmt(craft.inputs.length)})
                 </summary>
                 <MaterialTree ctx={ctx} steps={craft.inputs} runs={craft.runs} depth={depth + 1} />
               </details>

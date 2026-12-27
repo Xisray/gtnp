@@ -34,7 +34,7 @@ export function color(q: number | null) {
 }
 const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
 export function fmt(n: number | null | undefined) {
-  return n == null ? '—' : number.format(n)
+  return n == null ? '—' : number.format(n).replaceAll(',', ' ')
 }
 export const labels = {
   name: 'Item',

@@ -1,3 +1,4 @@
+import { fmt } from '../columns'
 import { useRef } from 'react'
 import { ChartPlot, left, right } from './ChartPlot'
 import { day, formatDate, formatPeriod, type Listing, type Sale } from './marketHistory'
@@ -5,7 +6,6 @@ import { day, formatDate, formatPeriod, type Listing, type Sale } from './market
 const shortDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact' })
 const grid = '#0f3048'
-const number = new Intl.NumberFormat('en-US')
 
 type ServerSale = Sale & { name: string; color: string }
 
@@ -16,10 +16,10 @@ function PriceTooltip({ sales }: { sales: ServerSale[] }) {
       {sales.map((sale) => (
         <div key={sale.name} className="grid grid-cols-[14px_auto_1fr] items-center gap-x-2">
           <span className="h-0.5 rounded-xs" style={{ backgroundColor: sale.color }} />
-          <strong className="text-[#f4fbff]">{number.format(sale.median)}</strong>
+          <strong className="text-[#f4fbff]">{fmt(sale.median)}</strong>
           <span>{sale.name}</span>
           <small className="col-start-2 col-end-4 text-xs text-[#a2c5d8]">
-            {number.format(sale.low)} – {number.format(sale.high)} · {number.format(sale.sold)} sold
+            {fmt(sale.low)} – {fmt(sale.high)} · {fmt(sale.sold)} sold
           </small>
         </div>
       ))}
@@ -101,7 +101,7 @@ export function MarketCharts({ listings, end, days, logScale }: MarketChartsProp
       marker: <rect {...shape} fill="#9fd0ec" />,
       tooltip: (
         <>
-          {formatDate.format(date)}: {number.format(units)} sold
+          {formatDate.format(date)}: {fmt(units)} sold
         </>
       ),
     }
@@ -122,7 +122,7 @@ export function MarketCharts({ listings, end, days, logScale }: MarketChartsProp
             <g key={tick}>
               <path d={`M${left} ${y(tick)}H${right}`} stroke={grid} />
               <text x="52" y={y(tick)} textAnchor="end" dominantBaseline="middle">
-                {tick.toLocaleString('en-US')}
+                {fmt(tick)}
               </text>
             </g>
           ))}
@@ -170,7 +170,7 @@ export function MarketCharts({ listings, end, days, logScale }: MarketChartsProp
         >
           <path d={`M${left} 9H${right}M${left} 88H${right}`} stroke={grid} />
           <text x="52" y="12" textAnchor="end">
-            {compact.format(ceiling)}
+            {compact.format(ceiling).replaceAll(',', ' ')}
           </text>
           <text x="52" y="91" textAnchor="end">
             0

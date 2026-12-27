@@ -218,7 +218,7 @@ export function Acquisition(ctx: Context) {
               <strong className="text-white">{fmt(runs)} × craft · {fmt(plan.quantity)} needed</strong>
               {extra > 0 && <span>{fmt(extra)} extra excluded from sales</span>}
               <span>Solo total <strong>{formatDuration(solo)}</strong></span>
-              <span>Crew ({s.companions ?? '∞'}) <strong>
+              <span>Crew ({s.companions == null ? '∞' : fmt(s.companions)}) <strong>
                 {timing.crewTimeMs != null && !timing.exact && '≈ '}{formatDuration(timing.crewTimeMs)}
               </strong></span>
               {solo == null && <span className="text-amber-200">Missing source, duration or usable yield · Check components</span>}
@@ -247,7 +247,7 @@ export function Acquisition(ctx: Context) {
       })}
       {missions.length > 0 && (
         <div className="space-y-2">
-          <h5 className="font-sans text-base font-bold text-[#ffbb29]">Crew missions ({missions.length})</h5>
+          <h5 className="font-sans text-base font-bold text-[#ffbb29]">Crew missions ({fmt(missions.length)})</h5>
           {suggestions.length > 0 && (
             <p className="text-[13px] text-[#9bc6df]">
               Matched by reward name or type. Record a normal run to estimate unpublished drops.
@@ -270,7 +270,7 @@ export function Acquisition(ctx: Context) {
       {locations.length > 0 && (
         <details className="rounded-md border border-[#164d6e] bg-[#031323]">
           <summary className="cursor-pointer rounded-md bg-[#001c2e] px-3 py-2 hover:text-white">
-            Gathering locations ({locations.length})
+            Gathering locations ({fmt(locations.length)})
           </summary>
           <div className="grid gap-2 p-2 sm:grid-cols-2 lg:grid-cols-3">
             {locations.map((l) => (
@@ -301,7 +301,7 @@ export function Acquisition(ctx: Context) {
           onToggle={(e) => setShowUses(e.currentTarget.open)}
         >
           <summary className="cursor-pointer bg-[#001c2e] px-3 py-2 hover:text-white">
-            Ingredient in {used.length} recipes
+            Ingredient in {fmt(used.length)} recipes
           </summary>
           {showUses && (
             <ul className="grid gap-2 border-t border-[#164d6e] p-2 sm:grid-cols-2 lg:grid-cols-3">

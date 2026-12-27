@@ -116,7 +116,7 @@ export function IncomeDialog({ data, server, action, close }: Props & { action: 
           {action.type === 'add' && <Button className="mr-auto" onClick={() => setRows([...rows, newRow(rows.at(-1)?.server)])}>+ Add row</Button>}
           <Button onClick={close}>Cancel</Button>
           <Button type="submit" disabled={saving} className={action.type === 'delete' ? 'text-rose-300!' : primary}>
-            {action.type === 'delete' ? 'Delete' : selling ? 'Confirm sale' : rows.length > 1 ? `Save ${rows.length} entries` : 'Save entry'}
+            {action.type === 'delete' ? 'Delete' : selling ? 'Confirm sale' : rows.length > 1 ? `Save ${fmt(rows.length)} entries` : 'Save entry'}
           </Button>
         </div>
       </form>

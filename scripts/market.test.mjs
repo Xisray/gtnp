@@ -2,7 +2,7 @@ import { materialDetails, missionMatch, parseMaterial } from '../src/materials.t
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { compareRows, readSort, sortEqualWeight, filters, professions } from '../src/marketView.ts'
-import { keys, moveColumn } from '../src/columns.ts'
+import { fmt, keys, moveColumn } from '../src/columns.ts'
 import { parsePresets, presetSearch, presetValues } from '../src/presets.ts'
 import { formatDuration, parseDuration } from '../src/duration.ts'
 
@@ -331,4 +331,10 @@ test('Legacy sold checkbox becomes an editable 7-day range', () => {
   assert.equal(filters('sold=1', true, []).matches({ sold7d: 0 }), false)
   assert.equal(filters('sold=1', true, []).count, 1)
   assert.equal(filters('', true, []).matches({ sold7d: 0 }), true)
+})
+
+test('Numbers use spaces for groups and a decimal point', () => {
+  assert.equal(fmt(-1234567.89), '-1 234 567.89')
+  assert.equal(fmt(1000), '1 000')
+  assert.equal(fmt(null), '—')
 })
