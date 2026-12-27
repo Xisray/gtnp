@@ -1,0 +1,55 @@
+name: Deploy GTNP to Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run lint
+      - run: npm run build
+      - name: Check SPA fallback and crew catalog
+        run: |
+          cmp dist/index.html dist/404.html
+          if [ ! -s dist/crew.json ]; then
+            echo "::warning::Catalog refresh failed. Reusing the published catalog."
+            curl --fail --retry 3 --max-time 60 https://xisray.github.io/gtnp/crew.json -o dist/crew.json
+          fi
+          node -e "const c = require('./dist/crew.json'); if (!c.patch || !c.skills?.length || !c.recipes?.length || !c.missions?.length) throw Error('Incomplete crew catalog')"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish site
+        id: deployment
+        uses: actions/deploy-pages@v5

@@ -2,7 +2,9 @@
 
 Run npm ci with Node 24 or later. Run npm run catalog to refresh the English patch and crew snapshot, then npm run build and npm run preview. Development and production builds attempt a first download automatically when public/crew.json is missing. Run npm test and npm run lint before publishing.
 
-The site root is https://xisray.github.io/gtnp/. Publish only dist to the root of gh-pages. The build copies index.html to 404.html. GitHub Pages serves the fallback with HTTP 404 on an item path. The app reads the original path and query directly. Scripts, fonts and other assets use the /gtnp/ prefix.
+The site root is https://xisray.github.io/gtnp/. GitHub Pages uses GitHub Actions as its source. On each push to main, .github/workflows/pages.yml runs tests, lint and the build, then publishes only dist. To retry a deployment, run the workflow manually on main. If the catalog download fails, the workflow reuses the published crew.json and checks it before deploying.
+
+The build copies index.html to 404.html. GitHub Pages serves the fallback with HTTP 404 on an item path. The app reads the original path and query directly. Scripts, fonts and other assets use the /gtnp/ prefix.
 
 ## Shared links
 
