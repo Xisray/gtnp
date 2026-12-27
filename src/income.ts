@@ -100,10 +100,10 @@ export function mergeEntries(entries: Entry[], previous: Entry[] = []) {
   return [...groups.values()]
 }
 
-export function incomeView(entries: Entry[], server: string | null, search: string) {
+export function incomeView(entries: Entry[], server: string | null, search: string, status: Entry['status'] | null = null) {
   const query = normalized(search)
   const rows = entries.filter(entry =>
-    (!server || entry.server === server) && normalized(entry.item).includes(query))
+    (!status || entry.status === status) && (!server || entry.server === server) && normalized(entry.item).includes(query))
   let net = 0, listed = 0, potential = 0
   for (const row of rows) {
     if (row.status === 'sold') net += income(row)

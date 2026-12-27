@@ -9,9 +9,10 @@ type TooltipTriggerProps = {
 type TooltipPopoverProps = TooltipTriggerProps & {
   content: ReactNode
   panelClassName: string
+  placement?: 'top' | 'right'
 }
 
-export function TooltipPopover({ content, children, className = '', panelClassName }: TooltipPopoverProps) {
+export function TooltipPopover({ content, children, className = '', panelClassName, placement = 'top' }: TooltipPopoverProps) {
   const id = useId()
   const anchor = `--tooltip-${id.replace(/[^a-zA-Z0-9_-]/g, '')}`
   const tooltip = useRef<HTMLSpanElement>(null)
@@ -46,8 +47,10 @@ export function TooltipPopover({ content, children, className = '', panelClassNa
         popover="manual"
         style={{
           positionAnchor: anchor,
-          positionArea: 'top',
-          positionTryFallbacks: 'top span-left, top span-right, bottom, bottom span-left, bottom span-right',
+          positionArea: placement,
+          positionTryFallbacks: placement === 'right'
+            ? 'flip-inline, top, bottom'
+            : 'top span-left, top span-right, bottom, bottom span-left, bottom span-right',
         }}
         className={`
           pointer-events-none fixed inset-auto my-1.5 rounded-lg border

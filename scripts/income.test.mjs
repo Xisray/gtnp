@@ -33,6 +33,14 @@ test('Batch additions preserve existing IDs and distinguish status, server, name
   assert.deepEqual(incomeView(rows, null, 'none'), { rows: [], listed: 0, potential: 0, net: 0 })
 })
 
+test('Status filters combine with server and name and restrict all three totals', () => {
+  const sale = { ...listed, id: '3', status: 'sold' }
+  const rows = [listed, sale, sold]
+  assert.deepEqual(incomeView(rows, null, '', 'listed'), { rows: [listed], net: 0, listed: 3, potential: 708 })
+  assert.deepEqual(incomeView(rows, listed.server, 'cry', 'sold'), { rows: [sale], net: 708, listed: 0, potential: 0 })
+  assert.deepEqual(incomeView(rows, null, '', null).rows, rows)
+})
+
 test('Net listings add batch totals only for equal unit payouts, including after edits', () => {
   const first = { ...listed, price: 300, basis: 'net' }
   const second = { ...first, id: '2', price: 200, quantity: 2 }

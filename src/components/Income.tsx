@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react'
+import { useState } from 'react'
 import { fmt } from '../columns'
 import type { Data } from '../data'
 import { fromUnitDraft, income, incomeView, netTotal, revise, sell, toUnitDraft, unitAmounts, validateBatch, type Entry } from '../income'
@@ -7,6 +7,9 @@ import { Checkbox } from './Checkbox'
 import { Button } from './Button'
 import { Choice } from './Choice'
 import { Input } from './Input'
+import { IncomeItemField } from './IncomeItemField'
+import { useItemCatalog, findItem } from '../useItemCatalog'
+import { ItemIcon } from './MaterialTree'
 import { Modal } from './Modal'
 import { ScrollArea } from './ScrollArea'
 
@@ -19,28 +22,8 @@ function newRow(server = '', item = ''): Entry {
   return { id: crypto.randomUUID(), item, server, price: 0, quantity: 1, status: 'listed' }
 }
 
-function ItemField({ data, value, change }: { data: Data; value: string; change: (item: string) => void }) {
-  const id = useId()
-  const matches = useMemo(() => {
-    const query = value.trim().toLowerCase()
-    const names = new Set<string>()
-    if (query) {
-      for (const { name } of data.products.values()) {
-        if (name && name !== 'Unknown item' && name.toLowerCase().includes(query)) names.add(name)
-        if (names.size === 24) break
-      }
-    }
-    return [...names]
-  }, [data, value])
-  return (
-    <div className="min-w-0 max-sm:col-span-full">
-      <Input label="Item" list={id} autoComplete="off" placeholder="Item name" required value={value} onChange={change} />
-      <datalist id={id}>{matches.map(name => <option key={name} value={name} />)}</datalist>
-    </div>
-  )
-}
-
 export function IncomeDialog({ data, server, action, close }: Props & { action: Action; close: () => void }) {
+  const catalog = useItemCatalog(data)
   const original = action.type === 'add' ? undefined : action.entry
   const [rows, setRows] = useState(() => [action.type === 'add' ? newRow(server, action.item) : toUnitDraft(action.entry)])
   const [error, setError] = useState('')
@@ -92,7 +75,7 @@ export function IncomeDialog({ data, server, action, close }: Props & { action: 
                 <fieldset key={row.id} className="min-w-0 space-y-3 rounded border border-[#164d6e] bg-[#000912] p-3">
                   {rows.length > 1 && <legend className="px-1 text-xs font-bold text-[#ffbb29]">#{i + 1}</legend>}
                   <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
-                    <ItemField data={data} value={row.item} change={item => update(row.id, { item })} />
+                    <IncomeItemField catalog={catalog} server={row.server} value={row.item} change={item => update(row.id, { item })} />
                     {servers.length ? (
                       <Choice label="Server" className="max-sm:col-span-full" options={servers} value={row.server || null} placeholder="Select server"
                         onChange={v => update(row.id, { server: v ?? '' })} />
@@ -164,14 +147,16 @@ function UnitPrices({ entry }: { entry: Entry }) {
 
 export function Income(props: Props) {
   const entries = useIncome()
+  const catalog = useItemCatalog(props.data)
   const [action, setAction] = useState<Action>()
   const [server, setServer] = useState<string | null>(null)
+  const [status, setStatus] = useState<Entry['status'] | null>(null)
   const [search, setSearch] = useState('')
   if (!entries) return <p role="alert" className="text-amber-300">Cannot read income records from browser storage.</p>
   const servers = new Set(props.data.books.map(book => book.server.name))
   for (const entry of entries) servers.add(entry.server)
   if (server) servers.add(server)
-  const { rows, net, listed, potential } = incomeView(entries, server, search)
+  const { rows, net, listed, potential } = incomeView(entries, server, search, status)
   return (
     <ScrollArea axis="vertical" className="min-h-0 flex-1">
       <section className="mx-auto max-w-7xl py-3 pr-2">
@@ -190,23 +175,29 @@ export function Income(props: Props) {
           </div>
           <Button className={primary + ' sm:ml-auto'} onClick={() => setAction({ type: 'add' })}>+ Add entries</Button>
         </div>
-        <div className="mb-3 grid items-end gap-2 sm:grid-cols-[12rem_minmax(0,20rem)]">
+        <div className="mb-3 grid grid-cols-2 items-end gap-2 sm:grid-cols-[12rem_10rem_minmax(0,20rem)]">
           <Choice label="Server" options={Array.from(servers, name => ({ value: name, label: name }))}
             placeholder="All servers" value={server} onChange={setServer} />
-          <Input label="Item name" placeholder="Search items" clearable value={search} onChange={setSearch} />
+          <Choice label="Status" placeholder="All" value={status}
+            options={[{ value: 'all', label: 'All' }, { value: 'listed', label: 'Listed' }, { value: 'sold', label: 'Sold' }]}
+            onChange={value => setStatus(value === 'listed' || value === 'sold' ? value : null)} />
+          <Input className="max-sm:col-span-full" label="Item name" placeholder="Search items" clearable value={search} onChange={setSearch} />
         </div>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
           <h3 className="font-sans font-bold tracking-wider text-[#ffbb29] uppercase">Listings & sales</h3>
-          <span className="text-xs text-[#93b5cd]">{server || search.trim() ? 'Filtered totals' : 'All servers'} · Saved in this browser</span>
+          <span className="text-xs text-[#93b5cd]">{server || search.trim() || status ? 'Filtered totals' : 'All servers'} · Saved in this browser</span>
         </div>
         <div className="divide-y divide-[#103349] rounded border border-[#164d6e] bg-[#00060b]">
           {!entries.length && <p className="px-3 py-10 text-center text-[#93b5cd]">Add a listing or a completed sale to start tracking income.</p>}
           {!!entries.length && !rows.length && <p className="px-3 py-10 text-center text-[#93b5cd]">No listings or sales match these filters.</p>}
           {rows.map(entry => (
             <article key={entry.id} className="grid grid-cols-2 items-center gap-3 p-3 wrap-anywhere tabular-nums hover:bg-[#041c2b] sm:grid-cols-4 xl:grid-cols-[minmax(0,1fr)_4rem_4.5rem_7rem_8rem_7rem_8rem_15.5rem]">
-              <div className="max-xl:col-span-2">
-                <strong className="wrap-anywhere text-[#f4fbff]">{entry.item}</strong>
-                <p className="text-xs wrap-anywhere text-[#93b5cd]">{entry.server}</p>
+              <div className="flex items-center gap-2 max-xl:col-span-2">
+                <ItemIcon compact item={findItem(catalog, entry.item, entry.server)} />
+                <div className="min-w-0">
+                  <strong className="wrap-anywhere text-[#f4fbff]">{entry.item}</strong>
+                  <p className="text-xs wrap-anywhere text-[#93b5cd]">{entry.server}</p>
+                </div>
               </div>
               <span className={entry.status === 'listed' ? 'text-[#ffbb29]' : 'text-[#92ffc3]'}>{entry.status === 'listed' ? 'Listed' : 'Sold'}</span>
               <div><p className="text-xs text-[#7cc8e8]">Quantity</p>{fmt(entry.quantity)}</div>
