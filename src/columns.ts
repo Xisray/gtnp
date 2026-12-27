@@ -55,6 +55,8 @@ export const labels = {
   ownUnit: 'Self / unit',
   ownBatch: 'Self / batch',
   ownHour: 'Self / hour',
+  soloSeconds: 'Total · solo (s)',
+  crewSeconds: 'Total · crew (s)',
   profession: 'Professions',
   level: 'Level',
   grade: 'Grade',

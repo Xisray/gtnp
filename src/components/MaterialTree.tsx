@@ -71,9 +71,9 @@ export function ItemTooltip({
           {extra}
           {book && (
             <span className="mt-1 block border-t border-[#20506b] pt-1">
-              {book.server.name} · {fmt(row?.units)} listed
-              <br />
-              Lowest {fmt(row?.lowest)} ¤ · Market {fmt(row?.market)} ¤
+              {book.server.name} · {fmt(row?.units ?? 0)} listed
+              {!!row?.lowest && <> · Lowest {fmt(row.lowest)} ¤</>}
+              {!!row?.market && <> · Market {fmt(row.market)} ¤</>}
             </span>
           )}
           {item?.vendor != null && <span className="block">Vendor {fmt(item.vendor)} ¤</span>}
@@ -98,7 +98,7 @@ export function MaterialTree({
   runs?: number
   depth?: number
 }) {
-  const { book, data, open, settings } = ctx
+  const { book, data, open } = ctx
   return (
     <ul className="space-y-2">
       {steps.map(({ itemId, quantity, source }, i) => {
@@ -106,7 +106,6 @@ export function MaterialTree({
         const row = book?.rows.get(itemId)
         const price = row?.lowest
         const craft = source.type === 'craft' ? source : null
-        const recipe = craft && settings.index.outputs.get(itemId)?.find((r) => r.id === craft.recipeId)
         const mission = source.type === 'mission' && data.crew.missions.find((m) => m.id === source.missionId)
         const name = item?.name ?? 'Unknown item'
         const tint = color(item?.quality ?? null)
@@ -128,7 +127,9 @@ export function MaterialTree({
                       Required ×{fmt(quantity)}
                       {depth > 0 && ' · ' + fmt(quantity / runs) + ' per craft'}
                     </span>
-                    {source.type === 'mission' && 'Yield / normal run ' + fmt(source.expectedUnitsPerRun)}
+                    {source.type === 'mission' && (source.assumed
+                      ? 'Assuming one mission per craft'
+                      : 'Yield / normal run ' + fmt(source.expectedUnitsPerRun))}
                   </>
                 }
               >
@@ -151,11 +152,18 @@ export function MaterialTree({
                               fmt(craft.runs) +
                               (craft.runs === 1 ? ' craft' : ' crafts') +
                               ' × ' +
-                              fmt(recipe?.output.quantity)
+                              fmt(craft.units)
                             : ' · From surplus')}
                         {source.type === 'mission' &&
                           ' · ' + ((mission && mission.name) || 'Mission') + ' × ' + fmt(source.expectedRuns)}
-                        {source.type === 'gather' && ' · Gathering'}
+                        {craft?.assumed && <span className="block text-amber-200">Assuming 1 per craft · Open item to add yield</span>}
+                        {source.type === 'mission' && source.assumed && (
+                          <span className="block text-amber-200">
+                            Assuming 1 mission supplies {fmt(quantity / runs)} per craft · Open item to record a run
+                          </span>
+                        )}
+                        {source.type === 'unknown' && <span className="text-amber-200"> · No available source</span>}
+                        {source.type === 'gather' && ' · Gathering · Duration unknown'}
                       </span>
                     </span>
                     {book && (

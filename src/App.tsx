@@ -39,6 +39,15 @@ function parse(search: string) {
   const get = (k: string) => params.get(k) ?? ''
   return { get }
 }
+function readCounts(key: string): Record<string, number> {
+  try {
+    return Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem(key) ?? '{}'))
+      .filter((pair): pair is [string, number] => typeof pair[1] === 'number' && Number.isSafeInteger(pair[1]) && pair[1] > 0))
+  } catch {
+    return {}
+  }
+}
+
 function Market({ data }: { data: Data }) {
   const href = useSyncExternalStore(subscribe, () => location.href)
   const url = new URL(href)
@@ -57,7 +66,14 @@ function Market({ data }: { data: Data }) {
   const book = books.find((b) => b.server.id === get('server')) ?? (!all.size ? books[0] : undefined)
   const storage = 'gtnp:' + crew.patch
   const [notes, setNotes] = useState(() => readNotes(storage))
-  const index = useMemo(() => indexCrew(crew, notes), [crew, notes])
+  const index = useMemo(() => indexCrew(crew, notes, products), [crew, notes, products])
+  const [quantities, setQuantities] = useState<Record<string, number>>({})
+  const [craftYields, setCraftYields] = useState(() => readCounts(storage + ':yields'))
+  const [companions, setCompanions] = useState<number | undefined>(() => readCounts('gtnp:crew').companions)
+  function changeCrew(n?: number) {
+    setCompanions(n)
+    localStorage.setItem('gtnp:crew', JSON.stringify({ companions: n }))
+  }
   const [levels, saveLevels] = useLevels()
   const paths = get('paths')
   const settings: Settings = useMemo(
@@ -65,6 +81,9 @@ function Market({ data }: { data: Data }) {
       index,
       levels,
       patch: crew.patch,
+      companions,
+      quantities,
+      craftYields,
       notes,
       paths: Object.fromEntries(
         paths
@@ -73,7 +92,7 @@ function Market({ data }: { data: Data }) {
           .map((x) => x.split('.')),
       ),
     }),
-    [index, crew, notes, paths, levels],
+    [index, crew, notes, paths, levels, companions, quantities, craftYields],
   )
   const rows = useMemo(
     () =>
@@ -202,6 +221,11 @@ function Market({ data }: { data: Data }) {
             onChange={(q) => update({ q }, true)}
             className="w-48 max-sm:w-[calc(50%-4px)]"
           />
+          <Input label="Companions" type="number" min={1} placeholder="∞" clearable
+            className="w-32" value={companions ?? ''}
+            onChange={v => {
+              if (!v || (Number.isSafeInteger(+v) && +v > 0)) changeCrew(v ? +v : undefined)
+            }} />
           <MarketFilters
             value={selection} skills={crew.skills} update={update} count={sorted.length}
             levels={levels} saveLevels={saveLevels}
@@ -266,6 +290,20 @@ function Market({ data }: { data: Data }) {
             data={data}
             book={book}
             settings={settings}
+            changeCrew={changeCrew}
+            changeQuantity={n => {
+              const next = { ...quantities }
+              if (n) next[id] = n
+              else delete next[id]
+              setQuantities(next)
+            }}
+            changeYield={(recipe, n) => {
+              const next = { ...craftYields }
+              if (n) next[recipe] = n
+              else delete next[recipe]
+              setCraftYields(next)
+              localStorage.setItem(storage + ':yields', JSON.stringify(next))
+            }}
             open={open}
             onClose={() => open('')}
             choose={(item, path) =>

@@ -2,6 +2,10 @@ import type { ItemStack } from './models/crew'
 
 export type Job = { runs: number; duration: number; yield: number; inputs: ItemStack[] }
 
+// Different items often have identical production graphs. Cache by structure,
+// independent of item IDs, so filtering the catalog doesn't repeat the search.
+const schedules = new Map<string, { time: number; exact: boolean }>()
+
 // Each run occupies one worker. Completed batches enter a shared inventory,
 // so another branch can consume leftovers as soon as they become available.
 export function schedule(root: string, jobs: Map<string, Job>, workers = Infinity) {
@@ -16,7 +20,7 @@ export function schedule(root: string, jobs: Map<string, Job>, workers = Infinit
   visit(root)
   const tasks = order.map(id => {
     const job = jobs.get(id)!
-    return { ...job, priority: job.duration,
+    return { runs: job.runs, duration: job.duration, yield: job.yield, priority: job.duration,
       needs: job.inputs.map(m => ({ index: order.indexOf(m.itemId), quantity: m.quantity })) }
   })
   let work = 0, count = 0, critical = 0
@@ -33,12 +37,17 @@ export function schedule(root: string, jobs: Map<string, Job>, workers = Infinit
   if (workers === 1) return { time: work, exact: true }
   if (workers >= count) return { time: critical, exact: true }
   if (tasks.length === 1) return { time: Math.ceil(count / workers) * tasks[0].duration, exact: true }
-  const lower = Math.max(critical, Math.ceil(work / workers))
+  const last = tasks[tasks.length - 1]
+  const lower = Math.max(critical, Math.ceil(work / workers),
+    last.runs === 1 ? Math.ceil((work - last.duration) / workers) + last.duration : 0)
   // Bound interactive work for very large orders with a feasible, stage-by-stage schedule.
   if (count > 500) {
     const time = tasks.reduce((sum, t) => sum + Math.ceil(t.runs / workers) * t.duration, 0)
     return { time, exact: time === lower }
   }
+  const key = JSON.stringify([workers, tasks])
+  const cached = schedules.get(key)
+  if (cached) return cached
   const priority = tasks.map((_, i) => i).sort((a, b) => tasks[b].priority - tasks[a].priority)
   type Running = { index: number; end: number }
   let best = work
@@ -71,5 +80,8 @@ export function schedule(root: string, jobs: Map<string, Job>, workers = Infinit
     search(next, left, available, active.filter(a => a.end > next), 0)
   }
   search(0, tasks.map(t => t.runs), tasks.map(() => 0), [], 0)
-  return { time: best, exact: best === lower || budget > 0 }
+  const result = { time: best, exact: best === lower || budget > 0 }
+  if (schedules.size >= 2048) schedules.clear()
+  schedules.set(key, result)
+  return result
 }

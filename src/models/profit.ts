@@ -39,6 +39,7 @@ export interface ProfitEstimate {
   totalTimeMs: number | null
   crewTimeMs: number | null
   exact: boolean
+  assumedYield: boolean
   profitPerBatch: Credits | null
   profitPerUnit: Credits | null
   profitPerHour: Credits | null

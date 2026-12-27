@@ -1,3 +1,4 @@
+import { Input } from './Input'
 import { availablePaths, meetsLevel, selectPath } from '../paths'
 import { formatDuration } from '../duration'
 import { missionMatch } from '../materials'
@@ -9,7 +10,7 @@ import type { ProfitEstimate } from '../models/profit'
 import { MaterialTree, ItemIcon, ItemTooltip } from './MaterialTree'
 import { Tooltip } from './Tooltip'
 import { formatPeriod } from './marketHistory'
-import { acquisitionPlan, estimate, unitSale, type Settings } from '../profit'
+import { acquisitionPlan, estimate, outputUnits, unitSale, type Settings } from '../profit'
 import { Button } from './Button'
 import { fmt, color } from '../columns'
 import { RewardEditor } from './RewardEditor'
@@ -19,12 +20,30 @@ export type Context = {
   item: Product
   book?: Book
   settings: Settings
+  changeCrew: (n?: number) => void
+  changeQuantity: (n?: number) => void
+  changeYield: (id: string, n?: number) => void
   choose: (item: string, path: string) => void
   save: (note: MissionSupplement) => void
   open: (id: string) => void
 }
+function Count({ label, value, placeholder, onChange }: {
+  label: string
+  value?: number
+  placeholder: string
+  onChange: (value?: number) => void
+}) {
+  return (
+    <Input label={label} type="number" min={1} placeholder={placeholder} clearable
+      className="w-40" value={value ?? ''}
+      onChange={v => {
+        if (!v || (Number.isSafeInteger(+v) && +v > 0)) onChange(v ? +v : undefined)
+      }} />
+  )
+}
+
 function Result({ value, data }: { value: ProfitEstimate; data: Data }) {
-  const { scenario: s, cost, totalTimeMs, profitPerBatch, profitPerUnit, profitPerHour, missing } = value
+  const { scenario: s, cost, crewTimeMs, profitPerBatch, profitPerUnit, profitPerHour, missing } = value
   const issues = new Map<string, Set<string>>()
   for (const { reason, itemId } of missing) {
     const names = issues.get(reason) ?? new Set<string>()
@@ -66,7 +85,7 @@ function Result({ value, data }: { value: ProfitEstimate; data: Data }) {
       )}
       <div className="mt-1 flex flex-wrap justify-between gap-x-2 text-[13px] text-[#98c5dc]">
         {cost != null && <span>Cost {fmt(cost)} ¤</span>}
-        {totalTimeMs != null && <span>{formatDuration(totalTimeMs)} / batch</span>}
+        {crewTimeMs != null && <span>{!value.exact && '≈ '}{formatDuration(crewTimeMs)} / batch</span>}
       </div>
       {missing.length > 0 && (
         <details className="mt-2 text-[13px] text-amber-200">
@@ -129,6 +148,13 @@ export function Acquisition(ctx: Context) {
           </span>
         )}
       </div>
+      {(recipes.length > 0 || missions.length > 0) && (
+        <div className="flex flex-wrap items-end gap-3">
+          <Count label="Quantity needed" placeholder="One batch" value={s.quantities?.[id]} onChange={ctx.changeQuantity} />
+          <Count label="Companions" placeholder="∞" value={s.companions} onChange={ctx.changeCrew} />
+          <p className="text-xs text-[#95bdd3]">Blank means unlimited companions. Hourly profit uses crew time.</p>
+        </div>
+      )}
       {sale && (
         <dl className="flex flex-wrap gap-x-8 gap-y-2 rounded-md border border-[#195473] bg-[#000d18] px-3 py-2 tabular-nums">
           <div>
@@ -151,7 +177,12 @@ export function Acquisition(ctx: Context) {
       {!book && <p>Choose a server below for prices and profit estimates.</p>}
       {recipes.map((r) => {
         const own = book && estimate(id, book, s, 'self-supply', r)
-        const plan = own?.scenario.plan ?? acquisitionPlan(id, undefined, s, 'self-supply', r).plan
+        const timing = own ?? acquisitionPlan(id, undefined, s, 'self-supply', r)
+        const plan = 'scenario' in timing ? timing.scenario.plan : timing.plan
+        const solo = 'time' in timing ? timing.time : timing.totalTimeMs
+        if (plan.source.type !== 'craft') return null
+        const { runs, units } = plan.source
+        const extra = runs * units - plan.quantity
         return (
           <article
             key={r.id}
@@ -162,7 +193,7 @@ export function Acquisition(ctx: Context) {
                 {data.crew.skills.find((skill) => skill.id === r.skillId)?.name} {r.skillLevel}
               </strong>
               <span>
-                Output ×{r.output.quantity} · {formatDuration(r.timeMs)}
+                ×{units} per craft · {formatDuration(r.timeMs)} each
               </span>
               {r.deprecated && <span className="text-amber-200">Deprecated</span>}
               {r.sources.map((x, i) => (
@@ -173,12 +204,29 @@ export function Acquisition(ctx: Context) {
               ))}
               {select(r)}
             </div>
+            {!r.output.quantity && (
+              <div className="flex flex-wrap items-end gap-3 text-amber-200">
+                <Count label="Observed output" value={s.craftYields?.[r.id]} placeholder="1 per craft"
+                  onChange={n => ctx.changeYield(r.id, n)} />
+                {plan.source.assumed ? 'Unknown output · Assuming 1 item per craft' : 'Using your recorded output per craft'}
+              </div>
+            )}
+            <div className="flex flex-wrap gap-x-5 gap-y-1 rounded bg-[#000d18] p-2 tabular-nums">
+              <strong className="text-white">{fmt(runs)} × craft · {fmt(plan.quantity)} needed</strong>
+              {extra > 0 && <span>{fmt(extra)} extra excluded from sales</span>}
+              <span>Solo total <strong>{formatDuration(solo)}</strong></span>
+              <span>Crew ({s.companions ?? '∞'}) <strong>
+                {timing.crewTimeMs != null && !timing.exact && '≈ '}{formatDuration(timing.crewTimeMs)}
+              </strong></span>
+              {solo == null && <span className="text-amber-200">Missing source, duration or usable yield · Check components</span>}
+              {timing.crewTimeMs != null && !timing.exact && <span className="text-amber-200">A faster schedule may exist</span>}
+            </div>
             <div
               className={book ? 'grid items-start gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]' : ''}
             >
               <div className="min-w-0">
                 <h5 className="mb-2 font-sans text-base font-bold text-[#ffbb29]">Required components</h5>
-                {plan.source.type === 'craft' && <MaterialTree ctx={ctx} steps={plan.source.inputs} />}
+                {plan.source.type === 'craft' && <MaterialTree ctx={ctx} steps={plan.source.inputs} runs={runs} />}
               </div>
               {book && own && (
                 <div className="space-y-2">
@@ -264,7 +312,7 @@ export function Acquisition(ctx: Context) {
                       item={product}
                       extra={
                         <span className="block">
-                          {skill?.name} {r.skillLevel} · Output ×{r.output.quantity}
+                          {skill?.name} {r.skillLevel} · Output ×{outputUnits(r, s)}{!r.output.quantity && !s.craftYields?.[r.id] && ' (assumed)'}
                         </span>
                       }
                     >

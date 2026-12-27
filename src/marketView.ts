@@ -19,6 +19,8 @@ export const rangeKeys = [
   'ownUnit',
   'ownBatch',
   'ownHour',
+  'soloSeconds',
+  'crewSeconds',
 ] as const
 export type RangeKey = (typeof rangeKeys)[number]
 export function rangeParam(key: RangeKey, side: 'min' | 'max') {

@@ -1,3 +1,4 @@
+import { formatDuration } from '../duration'
 import { Table, type Sort, type TableColumn } from './Table/Table'
 import { DetailedTooltip } from './DetailedTooltip'
 import { type Key, type TradeItem, color, labels, fmt, materialLabel } from '../columns'
@@ -19,14 +20,16 @@ const help: Record<Key, string> = {
   median30d:
     'Median sale price per unit over thirty days. The combined view weights server medians by sales volume.',
   buyUnit: 'Profit per unit at Market after buying all required ingredients at Lowest, after GTN tax.',
-  buyBatch: 'Profit after GTN tax for one craft with ingredients purchased at Lowest.',
+  buyBatch: 'Profit after GTN tax for the planned batch with ingredients purchased at Lowest.',
   buyHour:
     'Profit per hour of final crafting, buying ingredients at Lowest and selling at Market after GTN tax.',
   ownUnit:
     'Profit per unit at Market after GTN tax, using the selected self-supply route and normal mission rewards.',
-  ownBatch: 'Profit after GTN tax for one craft or mission using the selected self-supply route.',
+  ownBatch: 'Profit after GTN tax for the planned batch using the selected self-supply route.',
   ownHour:
-    'Profit per hour at Market after GTN tax, including all sequential self-supply steps for one companion.',
+    'Profit per hour at Market after GTN tax, including all self-supply steps for your crew.',
+  soloSeconds: 'All crafts and missions in sequence for one companion. Filters use seconds.',
+  crewSeconds: 'Total time with your crew. Blank crew size means unlimited. ≈ marks a feasible schedule that may take longer than optimal. Filters use seconds.',
   profession: 'Crew skills that produce, gather or use this item, including its GTN skill category.',
   level: 'The level shown for this item in the GTN catalog.',
   grade: 'Material grade used to match gathering and mission rewards.',
@@ -100,9 +103,14 @@ export function TradeTable({
                   <span className="block text-[#58dafa]">{materialLabel(r.product)}</span>
                 )}
                 {r.product.skillName && <span className="block">Crew skill · {r.product.skillName}</span>}
+                {r.assumedYield && (
+                  <span className="block text-amber-200">Estimated yield · Open item to review assumptions and add observations</span>
+                )}
                 {r.category}
                 <br />
-                Units {fmt(r.units)} · Lowest {fmt(r.lowest)} ¤
+                {fmt(r.units ?? 0)} listed
+                {!!r.lowest && <> · Lowest {fmt(r.lowest)} ¤</>}
+                {!!r.market && <> · Market {fmt(r.market)} ¤</>}
               </>
             }
             footer={<>Vendor {fmt(r.vendor)} ¤</>}
@@ -131,6 +139,8 @@ export function TradeTable({
                 )}
               </span>
               <span className="truncate">{r.name}</span>
+              {r.requested && <span className="shrink-0 text-cyan-200">×{fmt(r.requested)}</span>}
+              {r.assumedYield && <span className="text-amber-200" aria-label="Assumed yield">*</span>}
             </button>
           </DetailedTooltip>
         )
@@ -141,6 +151,8 @@ export function TradeTable({
       if (['level', 'grade', 'rating', 'quality'].includes(key)) return fmt(v)
       if (key === 'changedAt' || key === 'lastSold')
         return new Date(v).toISOString().slice(0, 16).replace('T', ' ')
+      if (key === 'soloSeconds' || key === 'crewSeconds')
+        return (key === 'crewSeconds' && r.approximate ? '≈ ' : '') + formatDuration(v * 1000)
       if (key === 'ratio') return Math.round(v) + '%'
       return (
         <span className={/^(buy|own)/.test(key) ? (v < 0 ? 'text-red-300' : 'text-emerald-300') : ''}>

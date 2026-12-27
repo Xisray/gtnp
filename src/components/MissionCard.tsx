@@ -3,7 +3,7 @@ import { meetsLevel } from '../paths'
 import { formatDuration } from '../duration'
 import type { Mission, MissionDrop } from '../models/crew'
 import type { Context } from './Acquisition'
-import { estimate, expected, unitSale } from '../profit'
+import { acquisitionPlan, estimate, expected, unitSale } from '../profit'
 import { color, fmt } from '../columns'
 import { Button } from './Button'
 import { ItemIcon, ItemTooltip } from './MaterialTree'
@@ -78,6 +78,8 @@ export function MissionCard({
   const others = normal.filter((d) => d.itemId !== item.id)
   const critical = m.drops?.exceptional ?? []
   const result = book && estimate(item.id, book, settings, 'self-supply', m)
+  const plan = result?.scenario.plan ?? acquisitionPlan(item.id, undefined, settings, 'self-supply', m).plan
+  const runs = plan.source.type === 'mission' ? plan.source.expectedRuns : null
   const payout = result?.scenario.saleUnitPrice == null ? null : unitSale(result.scenario.saleUnitPrice).payout
   const hourly = result?.profitPerHour
   const skill = data.crew.skills.find((s) => s.id === m.skillId)
@@ -166,20 +168,21 @@ export function MissionCard({
             </Tooltip>
             {book && (
               <span className="text-[13px] text-[#9bc6df]">
-                Payout / run {fmt(result?.netRevenue)} ¤
+                Payout / batch {fmt(result?.netRevenue)} ¤
               </span>
             )}
           </div>
+          <p>{fmt(runs)} runs · {fmt(plan.quantity)} units for sale</p>
           {result && result.profitPerBatch != null && (
             <>
               <div className="grid grid-cols-2 gap-3 border-y border-[#16364c] py-2">
-                <Stat label="Profit / run">{fmt(result.profitPerBatch)} ¤</Stat>
+                <Stat label="Profit / batch">{fmt(result.profitPerBatch)} ¤</Stat>
                 <Stat label="Profit / unit">
                   {result.profitPerUnit == null ? '—' : fmt(result.profitPerUnit) + ' ¤'}
                 </Stat>
               </div>
               <p className="text-[13px] text-[#a2cde1]">
-                {fmt(units)} × {fmt(payout)} ¤ after tax − {fmt(m.cost)} ¤ run cost
+                {fmt(plan.quantity)} × {fmt(payout)} ¤ after tax − {fmt(result.cost)} ¤ total cost
               </p>
             </>
           )}
@@ -198,7 +201,7 @@ export function MissionCard({
               {drop?.amount
                 ? 'The reward range alone can’t predict the average.'
                 : 'The average reward is unknown.'}{' '}
-              Record a normal run with this item to estimate profit.
+              Assuming 1 unit per mission. Record a normal run to replace this estimate.
             </p>
           )}
           {units === 0 && <p>No drops expected from current data. The run still costs {fmt(m.cost)} ¤.</p>}

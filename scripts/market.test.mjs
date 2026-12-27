@@ -295,3 +295,17 @@ test('Category labels alone do not match and roles without selected skills leave
     assert.ok(!filters(query + '&skills=a,b', true, ['a', 'b']).matches(row))
   }
 })
+
+test('Solo and crew totals filter in seconds on both market views', () => {
+  for (const single of [true, false]) {
+    const query = 'soloSecondsMin=140&crewSecondsMax=105'
+    const view = filters(query, single, [])
+    assert.equal(view.count, 2)
+    assert.equal(view.matches({ soloSeconds: 140, crewSeconds: 105 }), true)
+    assert.equal(view.matches({ soloSeconds: 139, crewSeconds: 105 }), false)
+    assert.equal(view.matches({ soloSeconds: 140, crewSeconds: 106 }), false)
+    assert.equal(view.matches({ soloSeconds: 140, crewSeconds: null }), false)
+    assert.equal(readSort('crewSeconds', 'asc', single)[0].key, 'crewSeconds')
+    assert.equal(presetSearch(query), query)
+  }
+})

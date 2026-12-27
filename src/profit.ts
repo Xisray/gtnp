@@ -69,6 +69,7 @@ export function acquisitionPlan(
   let cost: number | null = 0,
     time: number | null = 0
   const missing: ProfitEstimate['missing'] = []
+  let assumedYield = false
   const jobs = new Map<string, Job>()
   const target = settings.quantities?.[id]
   const used = new Map<string, number>()
@@ -113,6 +114,7 @@ export function acquisitionPlan(
       const need = quantity - (surplus.get(itemId) ?? 0)
       const units = outputUnits(path, settings)
       const assumed = !path.output.quantity && !settings.craftYields?.[path.id]
+      if (assumed) assumedYield = true
       const runs = Math.max(0, Math.ceil(need / units))
       surplus.set(itemId, runs * units - need)
       if (time != null) time += runs * path.timeMs
@@ -133,6 +135,7 @@ export function acquisitionPlan(
     const y = expected(path, itemId, note)
     const need = quantity - (surplus.get(itemId) ?? 0)
     const assumed = y.units == null
+    if (assumed) assumedYield = true
     const runs = forced && !target ? 1 : assumed ? parentRuns : y.units
       ? Math.max(0, Math.ceil(need / y.units)) : null
     if (!forced && runs != null && y.units) surplus.set(itemId, runs * y.units - need)
@@ -160,7 +163,7 @@ export function acquisitionPlan(
   }
   const plan = step(id, target ?? ('output' in root ? outputUnits(root, settings) : 1), new Set(), root, target)
   const crew = time == null ? null : schedule(id, jobs, settings.companions)
-  return { plan, cost, time, crewTimeMs: crew?.time ?? null, exact: crew?.exact ?? false, missing }
+  return { plan, cost, time, assumedYield, crewTimeMs: crew?.time ?? null, exact: crew?.exact ?? false, missing }
 }
 function taxPercent(price: number) {
   if (price <= 1_000_000) return 6
@@ -183,7 +186,7 @@ export function estimate(
   strategy: ProfitScenario['strategy'],
   root: Recipe | Mission,
 ): ProfitEstimate {
-  const { plan, cost, time, crewTimeMs, exact, missing } = acquisitionPlan(id, book, settings, strategy, root)
+  const { plan, cost, time, assumedYield, crewTimeMs, exact, missing } = acquisitionPlan(id, book, settings, strategy, root)
   const price = book.rows.get(id)?.market ?? null
   if (price == null) missing.push({ itemId: id, field: 'price', reason: 'No Market price' })
   const payout = price == null ? null : unitSale(price).payout
@@ -208,6 +211,7 @@ export function estimate(
     },
     cost,
     netRevenue,
+    assumedYield,
     totalTimeMs: time,
     crewTimeMs,
     exact,
@@ -226,6 +230,9 @@ export function profits(id: string, book: Book | undefined, s: Settings) {
   const solo = own?.totalTimeMs ?? timing?.time
   const crew = own?.crewTimeMs ?? timing?.crewTimeMs
   return {
+    requested: s.quantities?.[id],
+    assumedYield: (own ?? timing)?.assumedYield,
+    approximate: (own ?? timing)?.exact === false,
     soloSeconds: craft && solo != null ? solo / 1000 : null,
     crewSeconds: craft && crew != null ? crew / 1000 : null,
     buyUnit: buy?.profitPerUnit ?? null,
