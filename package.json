@@ -12,7 +12,7 @@
     "postbuild": "node -e \"require('fs').copyFileSync('dist/index.html','dist/404.html')\"",
     "prebuild": "node scripts/prepare.mjs",
     "predev": "node scripts/prepare.mjs",
-    "test": "node --test scripts/profit.test.mjs scripts/market.test.mjs"
+    "test": "node --test scripts/profit.test.mjs scripts/market.test.mjs scripts/income.test.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",
