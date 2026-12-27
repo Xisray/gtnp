@@ -6,14 +6,15 @@ import { Input } from './Input'
 import { ItemIcon } from './MaterialTree'
 import { ScrollArea } from './ScrollArea'
 
-type Props = {
+type Props<T extends { name: string | null } = Product> = {
   value: string
-  change: (name: string, selected?: Product) => void
+  change: (name: string, selected?: T) => void
   label?: string
   emptyMessage?: string
-  suggestions: () => Product[]
+  suggestions: () => T[]
   filter?: boolean
-  renderOption: (item: Product, props: {
+  className?: string
+  renderOption: (item: T, props: {
     id: string
     role: 'option'
     'aria-selected': boolean
@@ -22,7 +23,7 @@ type Props = {
   }) => React.ReactNode
 }
 
-export function ItemCombobox({ value, change, suggestions, filter, label, emptyMessage, renderOption }: Props) {
+export function ItemCombobox<T extends { name: string | null }>({ value, change, suggestions, filter, className, label, emptyMessage, renderOption }: Props<T>) {
   const id = useId()
   const anchor = '--item-' + id.replace(/[^a-zA-Z0-9_-]/g, '')
   const list = useRef<HTMLDivElement>(null)
@@ -47,13 +48,13 @@ export function ItemCombobox({ value, change, suggestions, filter, label, emptyM
     setActive(-1)
   }
 
-  function select(item: Product) {
+  function select(item: T) {
     change(item.name!, item)
     close()
   }
 
   return (
-    <div className={filter ? 'relative w-80 max-sm:w-[calc(100%-8.5rem)]' : 'relative min-w-0'} style={{ anchorName: anchor }}>
+    <div className={'relative min-w-0 ' + (className ?? '')} style={{ anchorName: anchor }}>
       <Input
         label={label ?? (filter ? 'Filter' : 'Item')} placeholder={filter ? 'Search items' : 'Item name'}
         autoComplete="off" required={!filter} clearable={filter}
@@ -111,24 +112,38 @@ export function ItemCombobox({ value, change, suggestions, filter, label, emptyM
   )
 }
 
-export function MarketItemFilter({ rows, value, change }: Pick<Props, 'value' | 'change'> & { rows: TradeItem[] }) {
+export function MarketItemFilter({ rows, value, change }: {
+  rows: TradeItem[]; value: string; change: (name: string) => void
+}) {
+  return <ItemFilter className="w-80 max-sm:w-[calc(100%-8.5rem)]" value={value} change={change}
+    rows={rows} option={({ product }) => ({ name: product.name, product })} />
+}
+
+type FilterOption = { name: string | null; product?: Product }
+
+export function ItemFilter<T>({ rows, option, ...props }: Pick<Props, 'value' | 'label' | 'className'> & {
+  rows: T[]
+  option: (row: T) => FilterOption
+  change: (name: string) => void
+}) {
   function suggestions() {
-    const names = new Map<string, Product>()
-    for (const { product } of rows) {
-      if (!product.name) continue
-      const key = product.name.toLowerCase()
-      if (!names.has(key)) names.set(key, product)
+    const names = new Map<string, FilterOption>()
+    for (const row of rows) {
+      const item = option(row)
+      if (!item.name) continue
+      const key = item.name.toLowerCase()
+      if (!names.has(key)) names.set(key, item)
       if (names.size === 40) break
     }
     return [...names.values()]
   }
 
   return (
-    <ItemCombobox filter value={value} change={change} suggestions={suggestions}
+    <ItemCombobox filter {...props} suggestions={suggestions}
       renderOption={(item, props) => (
-        <div key={item.id} {...props} className={props.className + ' py-0.5'}>
-          <ItemIcon compact="small" item={item} />
-          <span className="min-w-0 text-[13px] leading-tight wrap-anywhere" style={{ color: color(item.quality) }}>{item.name}</span>
+        <div key={item.name} {...props} className={props.className + ' py-0.5'}>
+          <ItemIcon compact="small" item={item.product} />
+          <span className="min-w-0 text-[13px] leading-tight wrap-anywhere" style={{ color: color(item.product?.quality ?? null) }}>{item.name}</span>
         </div>
       )}
     />

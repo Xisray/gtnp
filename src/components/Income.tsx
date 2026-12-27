@@ -7,8 +7,9 @@ import { Checkbox } from './Checkbox'
 import { Button } from './Button'
 import { Choice } from './Choice'
 import { Input } from './Input'
+import { ItemFilter } from './ItemCombobox'
 import { IncomeItemField } from './IncomeItemField'
-import { useItemCatalog, findItem } from '../useItemCatalog'
+import { useItemCatalog, findItem, itemKey, suggestedPrice } from '../useItemCatalog'
 import { ItemIcon } from './MaterialTree'
 import { Modal } from './Modal'
 import { ScrollArea } from './ScrollArea'
@@ -25,7 +26,10 @@ function newRow(server = '', item = ''): Entry {
 export function IncomeDialog({ data, server, action, close }: Props & { action: Action; close: () => void }) {
   const catalog = useItemCatalog(data)
   const original = action.type === 'add' ? undefined : action.entry
-  const [rows, setRows] = useState(() => [action.type === 'add' ? newRow(server, action.item) : toUnitDraft(action.entry)])
+  const [drafts, setRows] = useState(() => [action.type === 'add' ? newRow(server, action.item) : toUnitDraft(action.entry)])
+  // Both price inputs set a basis when edited. Keep that override until the item changes.
+  const rows = drafts.map(row => action.type === 'add' && !row.basis
+    ? { ...row, price: suggestedPrice(catalog, row.item, row.server) } : row)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const names = new Set(data.books.map(b => b.server.name))
@@ -75,7 +79,9 @@ export function IncomeDialog({ data, server, action, close }: Props & { action: 
                 <fieldset key={row.id} className="min-w-0 space-y-3 rounded border border-[#164d6e] bg-[#000912] p-3">
                   {rows.length > 1 && <legend className="px-1 text-xs font-bold text-[#ffbb29]">#{i + 1}</legend>}
                   <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
-                    <IncomeItemField catalog={catalog} server={row.server} value={row.item} change={item => update(row.id, { item })} />
+                    <IncomeItemField catalog={catalog} server={row.server} value={row.item} change={item =>
+                        update(row.id, action.type === 'add' && itemKey(item) !== itemKey(row.item)
+                          ? { item, basis: undefined } : { item })} />
                     {servers.length ? (
                       <Choice label="Server" className="max-sm:col-span-full" options={servers} value={row.server || null} placeholder="Select server"
                         onChange={v => update(row.id, { server: v ?? '' })} />
@@ -105,7 +111,7 @@ export function IncomeDialog({ data, server, action, close }: Props & { action: 
                       <strong className="text-base text-[#92ffc3]">{fmt(netTotal(fromUnitDraft(row)))} ¤</strong>
                     </span>
                   </div>
-                  {rows.length > 1 && <Button className="text-xs" onClick={() => setRows(rows.filter(r => r.id !== row.id))}>Remove</Button>}
+                  {rows.length > 1 && <Button className="text-xs" onClick={() => setRows(drafts.filter(r => r.id !== row.id))}>Remove</Button>}
                 </fieldset>
               )
             })}
@@ -113,7 +119,7 @@ export function IncomeDialog({ data, server, action, close }: Props & { action: 
         )}
         {error && <p role="alert" className="text-amber-300">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2">
-          {action.type === 'add' && <Button className="mr-auto" onClick={() => setRows([...rows, newRow(rows.at(-1)?.server)])}>+ Add row</Button>}
+          {action.type === 'add' && <Button className="mr-auto" onClick={() => setRows([...drafts, newRow(rows.at(-1)?.server)])}>+ Add row</Button>}
           <Button onClick={close}>Cancel</Button>
           <Button type="submit" disabled={saving} className={action.type === 'delete' ? 'text-rose-300!' : primary}>
             {action.type === 'delete' ? 'Delete' : selling ? 'Confirm sale' : rows.length > 1 ? `Save ${fmt(rows.length)} entries` : 'Save entry'}
@@ -181,7 +187,8 @@ export function Income(props: Props) {
           <Choice label="Status" placeholder="All" value={status}
             options={[{ value: 'all', label: 'All' }, { value: 'listed', label: 'Listed' }, { value: 'sold', label: 'Sold' }]}
             onChange={value => setStatus(value === 'listed' || value === 'sold' ? value : null)} />
-          <Input className="max-sm:col-span-full" label="Item name" placeholder="Search items" clearable value={search} onChange={setSearch} />
+          <ItemFilter className="max-sm:col-span-full" label="Item name" value={search} change={setSearch}
+            rows={rows} option={({ item, server }) => ({ name: item, product: findItem(catalog, item, server) })} />
         </div>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
           <h3 className="font-sans font-bold tracking-wider text-[#ffbb29] uppercase">Listings & sales</h3>

@@ -28,5 +28,12 @@ export function findItem(catalog: Catalog, name: string, server: string) {
   const group = catalog.names.get(itemKey(name))
   const market = catalog.markets.get(server)
   return group?.find(item => market?.get(item.id)?.lowest != null)
+    ?? group?.find(item => market?.get(item.id)?.market != null)
     ?? group?.find(item => item.iconUrl) ?? group?.[0]
+}
+
+export function suggestedPrice(catalog: Catalog, name: string, server: string) {
+  const item = findItem(catalog, name, server)
+  const quote = item && catalog.markets.get(server)?.get(item.id)
+  return Math.round(quote?.lowest || quote?.market || 0)
 }
