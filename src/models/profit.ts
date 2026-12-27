@@ -8,8 +8,6 @@ export type Acquisition =
     type: 'mission'
     missionId: MissionId
     expectedRuns: number | null
-    failureProbability: number | null
-    criticalGivenSuccess: number | null
     // Yield of the item in this acquisition step only.
     expectedUnitsPerRun: number | null
     userSampleSize: number | null
@@ -28,9 +26,8 @@ export interface ProfitScenario {
   strategy: 'buy-inputs' | 'self-supply'
   // The root item is the only item sold in this scenario.
   plan: AcquisitionStep
-  salePriceBasis: 'lowest' | 'market' | 'median7d' | 'median30d'
+  salePriceBasis: 'market'
   saleUnitPrice: Credits | null
-  saleFees: Credits | null
   assumptions: string[]
 }
 
@@ -44,7 +41,7 @@ export interface ProfitEstimate {
   profitPerHour: Credits | null
   missing: {
     itemId: ItemId
-    field: 'price' | 'supply' | 'source' | 'time' | 'yield' | 'probability' | 'fees'
+    field: 'price' | 'supply' | 'source' | 'time' | 'yield'
     reason: string
   }[]
 }
