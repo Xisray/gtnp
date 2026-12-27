@@ -93,7 +93,9 @@ export function indexCrew(crew: Crew, notes: Notes) {
       if (run.outcome === 'normal') for (const r of run.rewards) if (r.quantity > 0) ids.add(r.itemId)
     for (const id of ids) append(drops, id, m)
   }
-  return { outputs, inputs, drops, gathering: new Set(crew.locations.map((l) => l.itemId)) }
+  const gathering = new Map<string, Crew['locations']>()
+  for (const l of crew.locations) if (l.itemId) append(gathering, l.itemId, l)
+  return { outputs, inputs, drops, gathering }
 }
 function displayName(name?: string | null) {
   return !name || /^\d{16,}$|^(?:itm|schem)\./i.test(name) ? 'Unknown item' : name

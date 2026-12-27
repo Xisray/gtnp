@@ -1,3 +1,4 @@
+import { meetsLevel, type Levels } from './paths.ts'
 import { keys, labels, type Key, type TradeItem } from './columns.ts'
 import type { Data, Product, indexCrew } from './data'
 export type Order = { key: Key; direction: 'ascending' | 'descending' }
@@ -52,16 +53,26 @@ export function professions(
   product: Product,
   index: ReturnType<typeof indexCrew>,
   skills: Data['crew']['skills'],
+  levels?: Levels,
 ) {
   const acquired = new Set<string>()
   const used = new Set<string>()
   if (product.skillId) acquired.add(product.skillId)
-  for (const r of index.outputs.get(product.id) ?? []) if (!r.deprecated) acquired.add(r.skillId)
-  for (const m of index.drops.get(product.id) ?? []) if (!m.deprecated) acquired.add(m.skillId)
+  const available = new Set<string>()
+  for (const group of [index.outputs.get(product.id), index.drops.get(product.id), index.gathering?.get(product.id)]) {
+    for (const source of group ?? []) {
+      if ('deprecated' in source && source.deprecated) continue
+      acquired.add(source.skillId)
+      if (meetsLevel(source, levels)) available.add(source.skillId)
+    }
+  }
   for (const r of index.inputs.get(product.id) ?? []) if (!r.deprecated) used.add(r.skillId)
   const categorySkill = skills.find((s) => s.name === product.sub)
   const related = skills.filter((s) => s === categorySkill || acquired.has(s.id) || used.has(s.id))
   return {
+    acquired: [...acquired],
+    used: [...used],
+    available: [...available],
     related: related.map((s) => s.id),
     profession: related.map((s) => s.name).join(', ') || null,
   }
@@ -72,6 +83,9 @@ export function filters(search: string, single: boolean, skills: string[]) {
     ...new Set((params.get(key) ?? '').split(',').filter((x) => valid.includes(x))),
   ]
   const related = list('skills', skills)
+  const mode = params.get('role')
+  const role = mode === 'acquired' || mode === 'used' ? mode : 'related'
+  const obtainable = params.get('obtainable') === '1'
   const available = keys(single)
   const ranges = rangeKeys
     .filter((k) => available.includes(k))
@@ -93,11 +107,14 @@ export function filters(search: string, single: boolean, skills: string[]) {
   const active = ranges.filter((r) => r.min != null || r.max != null)
   const count = active.length
   function matches(row: TradeItem) {
-    if (related.length && !related.some((s) => row.related.includes(s))) return false
+    if (obtainable && !row.available.length) return false
+    const relevant = obtainable && role === 'acquired' ? row.available : row[role]
+    if (role !== 'related' && !relevant.length) return false
+    if (related.length && !related.some((s) => relevant.includes(s))) return false
     return active.every(({ key, min, max }) => {
       const value = row[key]
       return value != null && (min == null || value >= min) && (max == null || value <= max)
     })
   }
-  return { related, ranges, count, matches }
+  return { related, role, obtainable, ranges, count, matches }
 }

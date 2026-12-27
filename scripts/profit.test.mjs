@@ -1,3 +1,4 @@
+import { availablePaths, selectPath } from '../src/paths.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -101,4 +102,34 @@ test('Normal reward ranges use the minimum until valid personal samples exist', 
   drop.dropProbability = 0.5
   assert.equal(expected(m, crystal).units, 2.5)
   assert.deepEqual(expected(m, crystal, notes(0, 6, 11)), { units: 3, count: 2, basis: 'Observed yield' })
+})
+
+test('Best eligible mission, manual fallback and level changes apply to nested materials', () => {
+  const { settings, calculate } = setup()
+  const missions = [1, 150, 300, 400].map((skillLevel) => ({
+    ...mission, id: String(skillLevel), skillLevel, deprecated: skillLevel === 400,
+  }))
+  settings.index.drops.set(crystal, missions)
+  const selected = () => calculate(recipe, 'self-supply').scenario.plan.source.inputs[2].source.missionId
+  assert.equal(selected(), '300')
+  settings.levels = { [mission.skillId]: 150 }
+  assert.equal(selected(), '150')
+  settings.paths[crystal] = '1'
+  assert.equal(selected(), '1')
+  settings.paths[crystal] = '300'
+  assert.equal(selected(), '150')
+  settings.levels[mission.skillId] = 0
+  assert.equal(selected(), undefined)
+})
+
+test('Trainer beats a schematic of the same skill only when available, manual choices win', () => {
+  const { settings } = setup()
+  const schematic = { ...recipe, id: '1', skillLevel: 200, sources: [{ type: 'schematic-item' }] }
+  const trainer = { ...recipe, id: '2', skillLevel: 120, sources: [{ type: 'trainer' }] }
+  settings.index.outputs.set(id, [schematic, trainer])
+  const paths = availablePaths(id, settings.index)
+  assert.equal(selectPath(paths), trainer)
+  assert.equal(selectPath(paths, '1'), schematic)
+  assert.equal(selectPath([schematic, { ...trainer, skillId: 'other' }]), schematic)
+  assert.equal(selectPath(availablePaths(id, settings.index, { [recipe.skillId]: 119 })), undefined)
 })

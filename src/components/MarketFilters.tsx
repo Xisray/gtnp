@@ -1,3 +1,6 @@
+import { Checkbox } from './Checkbox'
+import { ProfessionLevels } from './ProfessionLevels'
+import type { Levels } from '../paths'
 import { Fragment, useState } from 'react'
 import { Input } from './Input'
 import { Choice } from './Choice'
@@ -62,11 +65,15 @@ export function MarketFilters({
   skills,
   update,
   count,
+  levels,
+  saveLevels,
 }: {
   value: Filters
   skills: CrewSkill[]
   update: Update
   count: number
+  levels: Levels
+  saveLevels: (levels: Levels) => void
 }) {
   const groups = [
     { value: 'crafting', label: 'Crafting' },
@@ -78,6 +85,7 @@ export function MarketFilters({
       subitems: skills.filter((s) => s.type === group.value).map((s) => ({ value: s.id, label: s.name })),
     }))
     .filter((g) => g.subitems.length)
+  const [editing, setEditing] = useState(false)
   const [expanded, setExpanded] = useState(false)
   return (
     <>
@@ -90,6 +98,24 @@ export function MarketFilters({
         value={value.related}
         onChange={(v) => update({ skills: v.filter((k) => skills.some((s) => s.id === k)).join(',') })}
       />
+      <Choice
+        label="Profession role"
+        placeholder="Any relation"
+        className="w-52 max-sm:w-[calc(50%-4px)]"
+        options={[
+          { value: 'related', label: 'Any relation' },
+          { value: 'acquired', label: 'Crafted / gathered by' },
+          { value: 'used', label: 'Used in recipes' },
+        ]}
+        value={value.role === 'related' ? null : value.role}
+        onChange={(role) => update({ role: role === 'related' ? null : role })}
+      />
+      <Button onClick={() => setEditing(true)}>
+        Levels{Object.keys(levels).length > 0 && ' (' + Object.keys(levels).length + ')'}
+      </Button>
+      {editing && <ProfessionLevels skills={skills} levels={levels} saveLevels={saveLevels} close={() => setEditing(false)} />}
+      <Checkbox label="Obtainable at my levels" checked={value.obtainable}
+        onChange={(checked) => update({ obtainable: checked ? '1' : null })} />
       <Button onClick={() => setExpanded(true)}>
         More filters{value.count ? ' (' + value.count + ')' : ''}
       </Button>

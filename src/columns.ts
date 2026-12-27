@@ -8,6 +8,9 @@ export type TradeItem = Market &
     quality: number | null
     profession: string | null
     related: string[]
+    acquired: string[]
+    used: string[]
+    available: string[]
     name: string
     category: string
     vendor: number | null

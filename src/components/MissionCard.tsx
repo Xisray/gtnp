@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { meetsLevel } from '../paths'
 import { formatDuration } from '../duration'
 import type { Mission, MissionDrop } from '../models/crew'
 import type { Context } from './Acquisition'
@@ -89,6 +90,7 @@ export function MissionCard({
           <strong className="block text-base text-[#ffce69]">{m.name}</strong>
           <span className="space-y-1.5 text-[13px]">
             {skill?.name} {m.skillLevel} · Tier {m.tier}
+            {!meetsLevel(m, settings.levels) && <span className="text-amber-200"> · Above your level</span>}
             {match === 'name' && ' · Named reward'}
             {match === 'type' && ' · Suggested'}
             {m.deprecated && ' · Deprecated'}

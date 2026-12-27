@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useLevels } from './useLevels'
 import { MarketFilters } from './components/MarketFilters'
 import { compareRows, filters, professions, readSort, type Order } from './marketView'
 import { Button } from './components/Button'
@@ -54,10 +55,12 @@ function Market({ data }: { data: Data }) {
   const storage = 'gtnp:' + crew.patch
   const [notes, setNotes] = useState(() => readNotes(storage))
   const index = useMemo(() => indexCrew(crew, notes), [crew, notes])
+  const [levels, saveLevels] = useLevels()
   const paths = get('paths')
   const settings: Settings = useMemo(
     () => ({
       index,
+      levels,
       patch: crew.patch,
       notes,
       paths: Object.fromEntries(
@@ -67,7 +70,7 @@ function Market({ data }: { data: Data }) {
           .map((x) => x.split('.')),
       ),
     }),
-    [index, crew, notes, paths],
+    [index, crew, notes, paths, levels],
   )
   const rows = useMemo(
     () =>
@@ -80,13 +83,13 @@ function Market({ data }: { data: Data }) {
           grade: product.grade,
           rating: product.rating,
           quality: product.quality,
-          ...professions(product, index, crew.skills),
+          ...professions(product, index, crew.skills, settings.levels),
           fqn: product.fqn,
           product,
           name: product.name ?? 'Unknown item',
           vendor: product.vendor,
           category: categoryLabel(product),
-          ratio: r.market && r.lowest != null ? (r.lowest / r.market - 1) * 100 : null,
+          ratio: r.market && r.lowest != null ? ((r.lowest - r.market) * 100) / r.market : null,
           ...profits(r.itemId, book, settings),
         }
       }),
@@ -188,7 +191,10 @@ function Market({ data }: { data: Data }) {
             onChange={(q) => update({ q }, true)}
             className="w-48 max-sm:w-[calc(50%-4px)]"
           />
-          <MarketFilters value={selection} skills={crew.skills} update={update} count={sorted.length} />
+          <MarketFilters
+            value={selection} skills={crew.skills} update={update} count={sorted.length}
+            levels={levels} saveLevels={saveLevels}
+          />
           <Checkbox
             label="Sold in 7 days"
             checked={sold}
@@ -284,6 +290,7 @@ function Market({ data }: { data: Data }) {
             choose={(item, path) =>
               update({
                 paths: Object.entries({ ...settings.paths, [item]: path })
+                  .filter(([, value]) => value)
                   .map((x) => x.join('.'))
                   .join(','),
               })

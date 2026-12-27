@@ -1,7 +1,9 @@
+import { availablePaths, meetsLevel, selectPath, type Levels } from './paths.ts'
 import type { Book, Notes, indexCrew } from './data'
 import type { MissionDrop, Mission, Recipe, MissionSupplement } from './models/crew'
 import type { ProfitScenario, ProfitEstimate, AcquisitionStep } from './models/profit'
 export type Settings = {
+  levels?: Levels
   patch: string
   notes: Notes
   index: ReturnType<typeof indexCrew>
@@ -84,12 +86,8 @@ export function acquisitionPlan(
         source: { type: 'buy', unitPrice: row?.lowest ?? null, availableUnits: row?.units ?? null },
       }
     }
-    const choices = [...(index.outputs.get(itemId) ?? []), ...(index.drops.get(itemId) ?? [])]
-    const path =
-      forced ??
-      choices.find((x) => !x.deprecated && x.id === paths[itemId]) ??
-      choices.find((x) => !x.deprecated)
-    if (!path && index.gathering?.has(itemId)) {
+    const path = forced ?? selectPath(availablePaths(itemId, index, settings.levels), paths[itemId])
+    if (!path && index.gathering?.get(itemId)?.some((l) => meetsLevel(l, settings.levels))) {
       gap('yield', 'Gathering yield and route time unknown')
       time = null
       return { itemId, quantity, source: { type: 'gather', cost: null, timeMs: null } }
@@ -175,10 +173,7 @@ export function estimate(
   }
 }
 export function profits(id: string, book: Book | undefined, s: Settings) {
-  const recipes = s.index.outputs.get(id) ?? []
-  const missions = s.index.drops.get(id) ?? []
-  const active = [...recipes, ...missions].filter((x) => !x.deprecated)
-  const path = active.find((x) => x.id === s.paths[id]) ?? active[0]
+  const path = selectPath(availablePaths(id, s.index, s.levels), s.paths[id])
   const buy = book && path && 'output' in path ? estimate(id, book, s, 'buy-inputs', path) : null
   const own = book && path ? estimate(id, book, s, 'self-supply', path) : null
   return {

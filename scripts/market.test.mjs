@@ -180,3 +180,24 @@ test('Alternate mission labels remain suggestions for the matching material fami
   )
   assert.equal(match('archaeology', 'Power Crystal', 'Grade 10 Power Crystals'), 'type')
 })
+
+test('Profession roles distinguish use from acquisition and check the selected source level', () => {
+  const skills = ['artifice', 'treasure-hunting', 'archaeology']
+  const index = {
+    outputs: new Map([['1', [{ skillId: 'artifice', skillLevel: 350 }]]]),
+    inputs: new Map([['1', [{ skillId: 'artifice' }]]]),
+    drops: new Map([['1', [{ skillId: 'treasure-hunting', skillLevel: 80 }]]]),
+    gathering: new Map([['1', [{ skillId: 'archaeology', requiredRank: 100 }]]]),
+  }
+  const check = (search, levels) => filters(search, true, skills).matches(
+    professions({ id: '1' }, index, skills.map((id) => ({ id, name: id })), levels),
+  )
+  const low = { artifice: 349, 'treasure-hunting': 79, archaeology: 99 }
+  assert.ok(!check('?obtainable=1', low))
+  assert.ok(check('?obtainable=1', { ...low, archaeology: 100 }))
+  assert.ok(check('?role=used&skills=artifice', low))
+  assert.ok(!check('?role=used&skills=treasure-hunting'))
+  assert.ok(!check('?obtainable=1&role=acquired&skills=artifice', { artifice: 0 }))
+  assert.ok(check('?obtainable=1&role=acquired&skills=artifice,treasure-hunting', { artifice: 0 }))
+  assert.ok(check('?obtainable=1&role=acquired&skills=artifice', { ...low, artifice: 350 }))
+})

@@ -1,3 +1,4 @@
+import { availablePaths, meetsLevel, selectPath } from '../paths'
 import { formatDuration } from '../duration'
 import { missionMatch } from '../materials'
 import { MissionCard } from './MissionCard'
@@ -99,8 +100,8 @@ export function Acquisition(ctx: Context) {
   })
   const missions = [...confirmed.map((m) => ({ m, match: undefined })), ...suggestions]
   const locations = data.crew.locations.filter((l) => l.itemId === id)
-  const paths = [...recipes, ...confirmed].filter((x) => !x.deprecated)
-  const active = paths.find((x) => x.id === s.paths[id]) ?? paths[0]
+  const paths = availablePaths(id, s.index, s.levels)
+  const active = selectPath(paths, s.paths[id])
   function link(target: string) {
     return (
       <button className="text-[#72dafd] underline" onClick={() => open(target)}>
@@ -108,12 +109,13 @@ export function Acquisition(ctx: Context) {
       </button>
     )
   }
-  function select(path: string) {
-    return paths.length > 1 && paths.some((x) => x.id === path) ? (
-      <Button disabled={active?.id === path} onClick={() => choose(id, path)}>
-        {active?.id === path ? 'Selected' : 'Use path'}
-      </Button>
-    ) : null
+  function select(path: (typeof paths)[number]) {
+    if (path.deprecated) return null
+    if (!meetsLevel(path, s.levels))
+      return 'output' in path && <span className="text-amber-200">Above your level</span>
+    if (!paths.includes(path)) return null
+    if (active === path) return <strong className="text-[#75eab0]">Selected</strong>
+    return <Button onClick={() => choose(id, path.id)}>Use path</Button>
   }
   return (
     <section className="mb-4 space-y-2 border-y border-[#164d6e] py-3 wrap-anywhere text-[#b2eaff]">
@@ -125,6 +127,9 @@ export function Acquisition(ctx: Context) {
           </span>
         )}
       </div>
+      {s.paths[id] && (
+        <Button onClick={() => choose(id, '')}>Restore automatic path</Button>
+      )}
       {!book && <p>Choose a server below for prices and profit estimates.</p>}
       {recipes.map((r) => {
         const own = book && estimate(id, book, s, 'self-supply', r)
@@ -148,7 +153,7 @@ export function Acquisition(ctx: Context) {
                   {'itemId' in x ? link(x.itemId) : x.type === 'trainer' ? fmt(x.cost) + ' ¤' : ''}
                 </span>
               ))}
-              {select(r.id)}
+              {select(r)}
             </div>
             <div
               className={book ? 'grid items-start gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]' : ''}
@@ -186,7 +191,7 @@ export function Acquisition(ctx: Context) {
               m={m}
               match={match}
               expanded={active ? active.id === m.id : i === 0}
-              selection={select(m.id)}
+              selection={select(m)}
               edit={() => set(m)}
             />
           ))}
@@ -210,6 +215,7 @@ export function Acquisition(ctx: Context) {
                 <strong className="block text-[#6cdafa]">{l.areaName} ↗</strong>
                 <span className="block">
                   {item.skillName ?? l.skillId}
+                  {!meetsLevel(l, s.levels) && ' · Unavailable at your level'}
                   {l.requiredRank != null && ' · Rank ' + l.requiredRank}
                 </span>
                 <span className="text-xs text-[#9bc6df]">
