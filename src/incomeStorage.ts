@@ -1,5 +1,5 @@
 import { useMemo, useSyncExternalStore } from 'react'
-import { parseEntries, type Entry } from './income'
+import { mergeEntries, parseEntries, type Entry } from './income'
 
 const key = 'gtnp:income'
 
@@ -39,7 +39,7 @@ export async function saveIncome(change: (entries: Entry[]) => Entry[]) {
   // Read inside the lock so concurrent additions in other tabs are retained.
   function write() {
     const current = parseEntries(localStorage.getItem(key))
-    localStorage.setItem(key, JSON.stringify(change(current)))
+    localStorage.setItem(key, JSON.stringify(mergeEntries(change(current), current)))
     window.dispatchEvent(new Event(key))
   }
   if (navigator.locks) await navigator.locks.request(key, write)

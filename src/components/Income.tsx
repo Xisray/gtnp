@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from 'react'
 import { fmt } from '../columns'
 import type { Data } from '../data'
-import { fromUnitDraft, income, netTotal, revise, sell, toUnitDraft, unitAmounts, validateBatch, type Entry } from '../income'
+import { fromUnitDraft, income, incomeView, netTotal, revise, sell, toUnitDraft, unitAmounts, validateBatch, type Entry } from '../income'
 import { saveIncome, useIncome } from '../incomeStorage'
 import { Checkbox } from './Checkbox'
 import { Button } from './Button'
@@ -46,6 +46,7 @@ export function IncomeDialog({ data, server, action, close }: Props & { action: 
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const names = new Set(data.books.map(b => b.server.name))
+  if (server && names.size) names.add(server)
   if (original) names.add(original.server)
   const servers = Array.from(names, name => ({ label: name, value: name }))
   const selling = action.type === 'sell'
@@ -164,9 +165,13 @@ function UnitPrices({ entry }: { entry: Entry }) {
 export function Income(props: Props) {
   const entries = useIncome()
   const [action, setAction] = useState<Action>()
+  const [server, setServer] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
   if (!entries) return <p role="alert" className="text-amber-300">Cannot read income records from browser storage.</p>
-  const net = entries.reduce((sum, entry) => sum + income(entry), 0)
-  const listed = entries.reduce((sum, entry) => sum + (entry.status === 'listed' ? entry.quantity : 0), 0)
+  const servers = new Set(props.data.books.map(book => book.server.name))
+  for (const entry of entries) servers.add(entry.server)
+  if (server) servers.add(server)
+  const { rows, net, listed, potential } = incomeView(entries, server, search)
   return (
     <ScrollArea axis="vertical" className="min-h-0 flex-1">
       <section className="mx-auto max-w-7xl py-3 pr-2">
@@ -179,15 +184,25 @@ export function Income(props: Props) {
             <p className="text-xs tracking-widest text-[#7cc8e8] uppercase">Units listed</p>
             <strong className="text-2xl text-[#f4fbff] tabular-nums">{fmt(listed)}</strong>
           </div>
+          <div>
+            <p className="text-xs tracking-widest text-[#7cc8e8] uppercase">Potential income</p>
+            <strong className="text-2xl text-[#ffcf70] tabular-nums">{fmt(potential)} ¤</strong>
+          </div>
           <Button className={primary + ' sm:ml-auto'} onClick={() => setAction({ type: 'add' })}>+ Add entries</Button>
+        </div>
+        <div className="mb-3 grid items-end gap-2 sm:grid-cols-[12rem_minmax(0,20rem)]">
+          <Choice label="Server" options={Array.from(servers, name => ({ value: name, label: name }))}
+            placeholder="All servers" value={server} onChange={setServer} />
+          <Input label="Item name" placeholder="Search items" clearable value={search} onChange={setSearch} />
         </div>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
           <h3 className="font-sans font-bold tracking-wider text-[#ffbb29] uppercase">Listings & sales</h3>
-          <span className="text-xs text-[#93b5cd]">All servers · Saved in this browser</span>
+          <span className="text-xs text-[#93b5cd]">{server || search.trim() ? 'Filtered totals' : 'All servers'} · Saved in this browser</span>
         </div>
         <div className="divide-y divide-[#103349] rounded border border-[#164d6e] bg-[#00060b]">
           {!entries.length && <p className="px-3 py-10 text-center text-[#93b5cd]">Add a listing or a completed sale to start tracking income.</p>}
-          {entries.map(entry => (
+          {!!entries.length && !rows.length && <p className="px-3 py-10 text-center text-[#93b5cd]">No listings or sales match these filters.</p>}
+          {rows.map(entry => (
             <article key={entry.id} className="grid grid-cols-2 items-center gap-3 p-3 wrap-anywhere tabular-nums hover:bg-[#041c2b] sm:grid-cols-4 xl:grid-cols-[minmax(0,1fr)_4rem_4.5rem_7rem_8rem_7rem_8rem_15.5rem]">
               <div className="max-xl:col-span-2">
                 <strong className="wrap-anywhere text-[#f4fbff]">{entry.item}</strong>
@@ -207,7 +222,7 @@ export function Income(props: Props) {
           ))}
         </div>
       </section>
-      {action && <IncomeDialog {...props} action={action} close={() => setAction(undefined)} />}
+      {action && <IncomeDialog {...props} server={server ?? props.server} action={action} close={() => setAction(undefined)} />}
     </ScrollArea>
   )
 }

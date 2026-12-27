@@ -1,10 +1,47 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { unitSale } from '../src/profit.ts'
-import { fromUnitDraft, income, netTotal, parseEntries, revise, sell, toUnitDraft, unitAmounts, validateBatch } from '../src/income.ts'
+import { fromUnitDraft, income, incomeView, mergeEntries, netTotal, parseEntries, revise, sell, toUnitDraft, unitAmounts, validateBatch } from '../src/income.ts'
 
 const listed = { id: '1', item: 'Crystal', server: 'Star Forge', price: 250, quantity: 3, status: 'listed' }
 const sold = { id: '2', item: 'Metal', server: 'Darth Malgus', price: 125, quantity: 5, status: 'sold' }
+
+test('Old sales merge by unit price including receipts, and partial sales join the same row', () => {
+  const lot = { ...listed, price: 68098, quantity: 21 }
+  const previous = { ...lot, id: '2', status: 'sold', quantity: 2 }
+  const receipt = { ...lot, id: '3', status: 'received', quantity: 1, price: 64243 }
+  const rows = parseEntries(JSON.stringify([previous, receipt, lot]))
+  assert.deepEqual(rows, [{ ...previous, quantity: 3 }, lot])
+  const after = mergeEntries(revise(rows, lot, sell(lot, 2)), rows)
+  assert.deepEqual(after, [{ ...previous, quantity: 5 }, { ...lot, quantity: 19 }])
+  assert.deepEqual(mergeEntries(after), after)
+  const { net, potential, listed: units } = incomeView(rows, null, '')
+  assert.deepEqual([net, potential, units], [192729, 1349103, 21])
+})
+
+test('Batch additions preserve existing IDs and distinguish status, server, name and unit price', () => {
+  const extra = [
+    { ...listed, id: '3', status: 'sold' },
+    { ...listed, id: '4', server: 'Darth Malgus' },
+    { ...listed, id: '5', price: 251 },
+    { ...listed, id: '6', item: 'Red crystal' },
+  ]
+  const rows = mergeEntries([{ ...listed, id: '7', item: 'CRYSTAL' }, ...extra, listed], [listed])
+  assert.deepEqual(rows, [{ ...listed, quantity: 6 }, ...extra])
+  const filtered = incomeView(rows, 'Darth Malgus', '  rYs ')
+  assert.deepEqual(filtered, { rows: [extra[1]], listed: 3, potential: 708, net: 0 })
+  assert.deepEqual(incomeView(rows, null, 'none'), { rows: [], listed: 0, potential: 0, net: 0 })
+})
+
+test('Net listings add batch totals only for equal unit payouts, including after edits', () => {
+  const first = { ...listed, price: 300, basis: 'net' }
+  const second = { ...first, id: '2', price: 200, quantity: 2 }
+  const other = { ...first, id: '3', price: 600 }
+  const merged = mergeEntries([first, second, other])
+  assert.deepEqual(merged, [{ ...first, quantity: 5, price: 500 }, other])
+  const edited = revise(merged, other, [{ ...other, price: 300 }])
+  assert.deepEqual(mergeEntries(edited, merged), [{ ...first, price: 800, quantity: 8 }])
+})
 
 test('Listings and sales show the same unit payout and fee after rounding', () => {
   for (const entry of [listed, sold]) {
