@@ -1,11 +1,11 @@
 import { fmt } from '../columns'
-import { useRef } from 'react'
+import { useId, useRef } from 'react'
 import { ChartPlot, left, right } from './ChartPlot'
 import { day, formatDate, formatPeriod, type Listing, type Sale } from './marketHistory'
 
 const shortDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact' })
-const grid = '#0f3048'
+const grid = '#16435d'
 
 type ServerSale = Sale & { name: string; color: string }
 
@@ -35,6 +35,7 @@ type MarketChartsProps = {
 }
 
 export function MarketCharts({ listings, end, days, logScale }: MarketChartsProps) {
+  const gradient = useId()
   const viewport = useRef<HTMLDivElement>(null)
   const start = Math.floor(end / day) * day - days * day
   const sales = listings
@@ -118,9 +119,15 @@ export function MarketCharts({ listings, end, days, logScale }: MarketChartsProp
           points={pricePoints}
           viewport={viewport}
         >
+          <defs>
+            <linearGradient id={gradient} x2="0" y2="1">
+              <stop stopColor={listings[0]?.color} stopOpacity=".32" />
+              <stop offset="1" stopColor={listings[0]?.color} stopOpacity=".01" />
+            </linearGradient>
+          </defs>
           {ticks.map((tick) => (
             <g key={tick}>
-              <path d={`M${left} ${y(tick)}H${right}`} stroke={grid} />
+              <path d={`M${left} ${y(tick)}H${right}`} stroke={grid} strokeDasharray="3 4" />
               <text x="52" y={y(tick)} textAnchor="end" dominantBaseline="middle">
                 {fmt(tick)}
               </text>
@@ -128,7 +135,7 @@ export function MarketCharts({ listings, end, days, logScale }: MarketChartsProp
           ))}
           {dates.map((date) => (
             <g key={date}>
-              <path d={`M${x(date)} 10V232`} stroke={grid} />
+              <path d={`M${x(date)} 10V232`} stroke={grid} strokeDasharray="3 4" />
               <text x={x(date)} y="251" textAnchor="middle">
                 {shortDate.format(date)}
               </text>
@@ -136,6 +143,22 @@ export function MarketCharts({ listings, end, days, logScale }: MarketChartsProp
           ))}
           {listings.map(({ name, color, sales }) => (
             <g key={name} stroke={color} fill="none">
+              {listings.length === 1 && (
+                <path
+                  stroke="none"
+                  fill={`url(#${gradient})`}
+                  d={sales
+                    .map((sale, i) => {
+                      const first = !i || sale.time - sales[i - 1].time > 3 * day
+                      const last = !sales[i + 1] || sales[i + 1].time - sale.time > 3 * day
+                      const px = x(sale.time)
+                      return (
+                        (first ? `M${px} 232` : '') + `L${px} ${y(sale.median)}` + (last ? `L${px} 232Z` : '')
+                      )
+                    })
+                    .join(' ')}
+                />
+              )}
               {listings.length === 1 &&
                 sales.map((sale) => (
                   <path key={sale.time} opacity=".45" d={`M${x(sale.time)} ${y(sale.low)}V${y(sale.high)}`} />
@@ -168,7 +191,13 @@ export function MarketCharts({ listings, end, days, logScale }: MarketChartsProp
           points={bars}
           viewport={viewport}
         >
-          <path d={`M${left} 9H${right}M${left} 88H${right}`} stroke={grid} />
+          <defs>
+            <linearGradient id={gradient + '-volume'} x2="0" y2="1">
+              <stop stopColor="#85f1ff" />
+              <stop offset="1" stopColor="#0d6087" />
+            </linearGradient>
+          </defs>
+          <path d={`M${left} 9H${right}M${left} 88H${right}`} stroke={grid} strokeDasharray="3 4" />
           <text x="52" y="12" textAnchor="end">
             {compact.format(ceiling).replaceAll(',', ' ')}
           </text>
@@ -176,7 +205,7 @@ export function MarketCharts({ listings, end, days, logScale }: MarketChartsProp
             0
           </text>
           {bars.map(({ date, shape }) => (
-            <rect key={date} {...shape} fill="#5d93b3" />
+            <rect key={date} {...shape} fill={`url(#${gradient}-volume)`} />
           ))}
         </ChartPlot>
       </div>

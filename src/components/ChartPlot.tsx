@@ -49,7 +49,7 @@ export function ChartPlot({ label, height, top, bottom, points, viewport, childr
   return (
     <div className="relative">
       <svg viewBox={`0 0 ${plotWidth} ${height}`} role="img" aria-label={label} tabIndex={0}
-        className="w-full rounded bg-[#000305] fill-[#a2c5d8] text-[11px]"
+        className="w-full rounded border border-[#164661] bg-linear-to-b from-[#031b2c] to-[#00070e] fill-[#b1dded] text-[11px]"
         onBlur={() => setIndex(-1)}
         onKeyDown={event => {
           if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
