@@ -1,3 +1,4 @@
+import { potential } from '../src/potential.ts'
 import { availablePaths, selectPath } from '../src/paths.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -195,4 +196,91 @@ test('Requested units use whole batches and sell only the target, observations r
   settings.notes[mission.id] = { runs: [{ outcome: 'normal', rewards: [{ itemId: crystal, quantity: 6 }] }] }
   assert.equal(run().cost, 2 * mission.cost)
   assert.equal(run().crewTimeMs, mission.timeMs + 2 * recipe.timeMs)
+})
+
+test('Artifice with four companions reaches both ceilings without a huge order', () => {
+  const { book, settings } = setup()
+  settings.companions = 4
+  settings.quantities = { [id]: 100000000 }
+  book.rows.get(id).market = 898
+  const root = { ...recipe, timeMs: 48000, materials: [] }
+  for (const [name, cost, seconds, units] of [
+    ['Slaves of Begeren', 125, 144, 5],
+    ['Memoirs of a Crimelord', 386, 270, 6],
+    ['Rejuvenation', 600, 270, 8],
+  ]) {
+    root.materials.push({ itemId: name, quantity: 2 })
+    settings.index.drops.set(name, [{
+      ...mission, id: name, cost, timeMs: seconds * 1000,
+      drops: { normal: [{ itemId: name, dropProbability: 1, minQuantity: units }] },
+    }])
+  }
+  const best = potential(id, book, settings, 'self-supply', root)
+  assert.equal(best.unit.quantity, 60)
+  assert.equal(best.unit.profit.toFixed(2), '518.33')
+  assert.equal(best.hour.quantity, 240)
+  assert.equal(best.hour.profit.toFixed(2), '28369.44')
+  assert.equal(settings.quantities[id], 100000000)
+  for (const { quantity } of [best.unit, best.hour]) {
+    settings.quantities[id] = quantity
+    const actual = estimate(id, book, settings, 'self-supply', root)
+    assert.equal(actual.profitPerUnit, best.unit.profit)
+    if (quantity === 240) assert.equal(actual.profitPerHour, best.hour.profit)
+  }
+  settings.companions = 1
+  assert.equal(potential(id, book, settings, 'self-supply', root).hour.quantity, 60)
+  delete settings.companions
+  assert.equal(potential(id, book, settings, 'self-supply', root).hour, 'unbounded')
+})
+
+test('Purchased inputs respect stock and full output batches even when the current order exceeds stock', () => {
+  const { book, settings } = setup()
+  settings.companions = 4
+  settings.quantities = { [id]: 1000 }
+  const root = { ...recipe, output: { itemId: id, quantity: 3 }, materials: [{ itemId: crystal, quantity: 2 }] }
+  Object.assign(book.rows.get(crystal), { units: 5, lowest: 1 })
+  const best = () => potential(id, book, settings, 'buy-inputs', root)
+  assert.equal(best().unit.quantity, 3)
+  assert.equal(best().hour.quantity, 6)
+  book.rows.get(crystal).lowest = 5000
+  assert.equal(best().hour.quantity, 3)
+  book.rows.get(crystal).units = 1
+  assert.equal(best(), null)
+})
+
+test('Fractional mission observations and assumed yields support whole item targets', () => {
+  const { book, settings } = setup()
+  settings.companions = 4
+  book.rows.get(crystal).market = 2000
+  const root = { ...mission, drops: null }
+  const best = () => potential(crystal, book, settings, 'self-supply', root)
+  assert.equal(best().assumed, true)
+  assert.equal(best().hour.quantity, 4)
+  settings.notes[root.id] = { runs: [3, 4, 3].map(quantity => ({
+    outcome: 'normal', rewards: [{ itemId: crystal, quantity }],
+  })) }
+  assert.equal(best().unit.quantity, 10)
+  assert.equal(best().hour.quantity, 40)
+  book.rows.get(crystal).market = null
+  assert.equal(best(), null)
+})
+
+test('Shared drops are pooled before rounding across nested crafts', () => {
+  const { book, settings } = setup()
+  settings.companions = 2
+  const materials = ['left', 'right'].map(itemId => ({ itemId, quantity: 1 }))
+  for (const { itemId } of materials) {
+    settings.index.outputs.set(itemId, [{ ...recipe, id: itemId, output: { itemId, quantity: 2 },
+      materials: [{ itemId: crystal, quantity: 1 }] }])
+  }
+  settings.index.drops.set(crystal, [mission])
+  const root = { ...recipe, materials }
+  const best = potential(id, book, settings, 'self-supply', root)
+  assert.equal(best.unit.quantity, 2)
+  assert.equal(best.unit.profit, 1272 - mission.cost / 2)
+  assert.equal(best.hour.quantity, 4)
+  settings.quantities = { [id]: 4 }
+  assert.equal(estimate(id, book, settings, 'self-supply', root).profitPerHour, best.hour.profit)
+  book.rows.get(id).market = 1
+  assert.ok(potential(id, book, settings, 'self-supply', root).hour.profit < 0)
 })

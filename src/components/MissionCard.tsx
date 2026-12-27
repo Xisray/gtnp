@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { ProfitPotential } from './ProfitPotential'
 import { meetsLevel } from '../paths'
 import { formatDuration } from '../duration'
 import type { Mission, MissionDrop } from '../models/crew'
@@ -186,6 +187,7 @@ export function MissionCard({
               </p>
             </>
           )}
+          <ProfitPotential ctx={ctx} root={m} strategy="self-supply" />
           {drop?.dropProbability === 1 &&
             drop.minQuantity != null &&
             drop.minQuantity !== drop.maxQuantity &&

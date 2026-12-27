@@ -35,6 +35,9 @@ export function schedule(root: string, jobs: Map<string, Job>, workers = Infinit
     }
   }
   if (workers === 1) return { time: work, exact: true }
+  // Whole waves at every step attain the work bound, even if a greedy
+  // schedule would start a dependent job early and leave a worker idle.
+  if (tasks.every(t => t.runs % workers === 0)) return { time: work / workers, exact: true }
   if (workers >= count) return { time: critical, exact: true }
   if (tasks.length === 1) return { time: Math.ceil(count / workers) * tasks[0].duration, exact: true }
   const last = tasks[tasks.length - 1]

@@ -58,6 +58,14 @@ export function outputUnits(recipe: Recipe, settings: Settings) {
   return recipe.output.quantity || settings.craftYields?.[recipe.id] || 1
 }
 
+// A measured average such as 7/25 can otherwise round an exact batch up.
+function wholeRuns(needed: number, units: number) {
+  const ratio = needed / units
+  const nearest = Math.round(ratio)
+  return Math.max(0, Math.abs(ratio - nearest) <= Math.min(1e-7, 8 * Number.EPSILON * Math.abs(ratio))
+    ? nearest : Math.ceil(ratio))
+}
+
 export function acquisitionPlan(
   id: string,
   book: Book | undefined,
@@ -137,16 +145,14 @@ export function acquisitionPlan(
     const assumed = y.units == null
     if (assumed) assumedYield = true
     const runs = forced && !target ? 1 : assumed ? parentRuns : y.units
-      ? Math.max(0, Math.ceil(need / y.units)) : null
+      ? wholeRuns(need, y.units) : null
     if (!forced && runs != null && y.units) surplus.set(itemId, runs * y.units - need)
     if (runs == null) gap('yield', 'Need a positive yield for normal success')
     const duration = path.timeMs ?? note?.timeMs
     if (!duration || runs == null) gap('time', 'Unknown duration or run count')
-    else if (time != null) {
-      time += duration * runs
-      jobs.set(itemId, { runs: (jobs.get(itemId)?.runs ?? 0) + runs,
-        duration, yield: y.units ?? 1, inputs: [] })
-    }
+    else if (time != null) time += duration * runs
+    if (runs != null) jobs.set(itemId, { runs: (jobs.get(itemId)?.runs ?? 0) + runs,
+      duration: duration ?? 0, yield: y.units ?? 1, inputs: [] })
     if (cost != null && runs != null) cost += path.cost * runs
     return {
       itemId,
@@ -163,7 +169,7 @@ export function acquisitionPlan(
   }
   const plan = step(id, target ?? ('output' in root ? outputUnits(root, settings) : 1), new Set(), root, target)
   const crew = time == null ? null : schedule(id, jobs, settings.companions)
-  return { plan, cost, time, assumedYield, crewTimeMs: crew?.time ?? null, exact: crew?.exact ?? false, missing }
+  return { plan, jobs, cost, time, assumedYield, crewTimeMs: crew?.time ?? null, exact: crew?.exact ?? false, missing }
 }
 function taxPercent(price: number) {
   if (price <= 1_000_000) return 6

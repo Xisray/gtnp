@@ -1,3 +1,4 @@
+import { ProfitPotential } from './ProfitPotential'
 import { Input } from './Input'
 import { availablePaths, meetsLevel, selectPath } from '../paths'
 import { formatDuration } from '../duration'
@@ -5,7 +6,7 @@ import { missionMatch } from '../materials'
 import { MissionCard } from './MissionCard'
 import { useState } from 'react'
 import type { Book, Data, Product } from '../data'
-import type { Mission, MissionSupplement } from '../models/crew'
+import type { Mission, MissionSupplement, Recipe } from '../models/crew'
 import type { ProfitEstimate } from '../models/profit'
 import { MaterialTree, ItemIcon, ItemTooltip } from './MaterialTree'
 import { Tooltip } from './Tooltip'
@@ -42,7 +43,8 @@ function Count({ label, value, placeholder, onChange }: {
   )
 }
 
-function Result({ value, data }: { value: ProfitEstimate; data: Data }) {
+function Result({ value, ctx, recipe }: { value: ProfitEstimate; ctx: Context; recipe: Recipe }) {
+  const { data } = ctx
   const { scenario: s, cost, crewTimeMs, profitPerBatch, profitPerUnit, profitPerHour, missing } = value
   const issues = new Map<string, Set<string>>()
   for (const { reason, itemId } of missing) {
@@ -87,6 +89,7 @@ function Result({ value, data }: { value: ProfitEstimate; data: Data }) {
         {cost != null && <span>Cost {fmt(cost)} ¤</span>}
         {crewTimeMs != null && <span>{!value.exact && '≈ '}{formatDuration(crewTimeMs)} / batch</span>}
       </div>
+      <ProfitPotential ctx={ctx} root={recipe} strategy={s.strategy} />
       {missing.length > 0 && (
         <details className="mt-2 text-[13px] text-amber-200">
           <summary className="cursor-pointer hover:text-white">
@@ -234,8 +237,8 @@ export function Acquisition(ctx: Context) {
                     <h5 className="font-sans text-base font-bold text-[#ffbb29]">Estimated profit</h5>
                     <span className="text-[13px]">Payout / batch {fmt(own.netRevenue)} ¤</span>
                   </div>
-                  <Result data={data} value={estimate(id, book, s, 'buy-inputs', r)} />
-                  <Result data={data} value={own} />
+                  <Result ctx={ctx} recipe={r} value={estimate(id, book, s, 'buy-inputs', r)} />
+                  <Result ctx={ctx} recipe={r} value={own} />
                 </div>
               )}
             </div>
