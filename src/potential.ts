@@ -3,6 +3,7 @@ import type { Mission, Recipe } from './models/crew'
 import type { ProfitScenario } from './models/profit'
 import { acquisitionPlan, estimate, outputUnits, type Settings } from './profit.ts'
 import type { Job } from './schedule'
+import { availablePaths, selectPath } from './paths.ts'
 
 type Point = { quantity: number; profit: number }
 type Potential = {
@@ -11,6 +12,50 @@ type Potential = {
   sampled?: number
   approximate?: boolean
   assumed: boolean
+}
+
+export type PotentialColumns = {
+  buyMaxUnit: number | null
+  buyMaxHour: number | null
+  ownMaxUnit: number | null
+  ownMaxHour: number | null
+  buyPotential: Potential | null
+  ownPotential: Potential | null
+}
+
+function hourlyValue(best: Potential | null) {
+  return best?.hour === 'unbounded' ? Infinity : best?.hour?.profit ?? null
+}
+
+// Virtualized rows only need these calculations when rendered, sorted,
+// filtered or exported. Both metrics share the same result per strategy.
+export function withPotential<T extends { itemId: string }>(
+  row: T, book: Book | undefined, settings: Settings,
+): T & PotentialColumns {
+  const id = row.itemId
+  let buy: Potential | null | undefined
+  let own: Potential | null | undefined
+  function resolve(strategy: ProfitScenario['strategy']) {
+    if (!book || book.rows.get(id)?.market == null) return null
+    const root = selectPath(availablePaths(id, settings.index, settings.levels), settings.paths[id])
+    if (!root || (strategy === 'buy-inputs' && !('output' in root))) return null
+    return potential(id, book, settings, strategy, root)
+  }
+  return {
+    ...row,
+    get buyPotential() {
+      if (buy === undefined) buy = resolve('buy-inputs')
+      return buy
+    },
+    get ownPotential() {
+      if (own === undefined) own = resolve('self-supply')
+      return own
+    },
+    get buyMaxUnit() { return this.buyPotential?.unit.profit ?? null },
+    get ownMaxUnit() { return this.ownPotential?.unit.profit ?? null },
+    get buyMaxHour() { return hourlyValue(this.buyPotential) },
+    get ownMaxHour() { return hourlyValue(this.ownPotential) },
+  }
 }
 
 // Recover the denominator of a fractional run count, including observed

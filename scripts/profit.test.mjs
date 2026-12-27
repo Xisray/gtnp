@@ -1,4 +1,4 @@
-import { potential } from '../src/potential.ts'
+import { potential, withPotential } from '../src/potential.ts'
 import { availablePaths, selectPath } from '../src/paths.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -220,6 +220,12 @@ test('Artifice with four companions reaches both ceilings without a huge order',
   assert.equal(best.unit.profit.toFixed(2), '518.33')
   assert.equal(best.hour.quantity, 240)
   assert.equal(best.hour.profit.toFixed(2), '28369.44')
+  settings.index.outputs.set(id, [root])
+  const row = withPotential({ itemId: id }, book, settings)
+  assert.equal(row.ownMaxUnit, best.unit.profit)
+  assert.equal(row.ownMaxHour, best.hour.profit)
+  assert.equal(row.ownPotential.unit.quantity, 60)
+  assert.equal(row.ownPotential.hour.quantity, 240)
   assert.equal(settings.quantities[id], 100000000)
   for (const { quantity } of [best.unit, best.hour]) {
     settings.quantities[id] = quantity
@@ -242,6 +248,11 @@ test('Purchased inputs respect stock and full output batches even when the curre
   const best = () => potential(id, book, settings, 'buy-inputs', root)
   assert.equal(best().unit.quantity, 3)
   assert.equal(best().hour.quantity, 6)
+  settings.index.outputs.set(id, [root])
+  const row = withPotential({ itemId: id }, book, settings)
+  assert.equal(row.buyMaxHour, best().hour.profit)
+  assert.equal(row.buyMaxUnit, best().unit.profit)
+  assert.equal(row.buyPotential.hour.quantity, 6)
   book.rows.get(crystal).lowest = 5000
   assert.equal(best().hour.quantity, 3)
   book.rows.get(crystal).units = 1

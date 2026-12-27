@@ -8,7 +8,7 @@ import { formatDuration, parseDuration } from '../src/duration.ts'
 
 test('Presets restore filters and multi-sort without overwriting crafting paths', () => {
   const search = new URLSearchParams({
-    server: '1', q: 'a & b', category: '3,4.2', skills: '7,9', role: 'used', sold: '1',
+    server: '1', q: 'a & b', category: '3,4.2', skills: '7,9', role: 'used', sold7dMin: '1',
     ratioMin: '-5', buyHourMax: '0', sort: 'lowest,units', dir: 'asc,desc', sortMode: 'equal',
   })
   const view = {
@@ -308,4 +308,27 @@ test('Solo and crew totals filter in seconds on both market views', () => {
     assert.equal(readSort('crewSeconds', 'asc', single)[0].key, 'crewSeconds')
     assert.equal(presetSearch(query), query)
   }
+})
+
+test('Potential filters support losses, unlimited throughput, server selection and presets', () => {
+  for (const key of ['buyMaxHour', 'buyMaxUnit', 'ownMaxHour', 'ownMaxUnit']) {
+    const query = key + 'Min=-15&' + key + 'Max=11'
+    const view = filters(query, true, [])
+    assert.equal(view.matches({ [key]: -15 }), true)
+    assert.equal(view.matches({ [key]: 12 }), false)
+    assert.equal(view.matches({ [key]: null }), false)
+    assert.equal(view.matches({ [key]: Infinity }), false)
+    assert.equal(filters(query, false, []).count, 0)
+    assert.equal(keys(false).includes(key), false)
+    assert.equal(readSort(key, 'desc', true)[0].key, key)
+    assert.equal(presetSearch(query), query)
+  }
+})
+
+test('Legacy sold checkbox becomes an editable 7-day range', () => {
+  assert.equal(presetSearch('sold=1'), 'sold7dMin=1')
+  assert.equal(presetSearch('sold=1&sold7dMin=3'), 'sold7dMin=3')
+  assert.equal(filters('sold=1', true, []).matches({ sold7d: 0 }), false)
+  assert.equal(filters('sold=1', true, []).count, 1)
+  assert.equal(filters('', true, []).matches({ sold7d: 0 }), true)
 })

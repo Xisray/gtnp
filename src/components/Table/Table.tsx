@@ -51,7 +51,7 @@ export function Table<Row>({ label, columns, rows, rowKey, sort, setSort, multi,
   'use no memo' // TanStack Virtual reads mutable scroll state on each render.
   const viewport = useRef<HTMLDivElement>(null)
   const hint = useRef<HTMLSpanElement>(null)
-  // Reuse a single popover for all virtual cells except the detailed item preview.
+  // Cells with their own tooltip handle hover and focus themselves.
   useLayoutEffect(() => {
     const target = viewport.current!
     const panel = hint.current!
@@ -68,6 +68,10 @@ export function Table<Row>({ label, columns, rows, rowKey, sort, setSort, multi,
         return
       }
       if (next === cell) return
+      if (next.querySelector('[role="tooltip"]')) {
+        hide()
+        return
+      }
       cell = next
       panel.textContent = next.textContent
       panel.showPopover()

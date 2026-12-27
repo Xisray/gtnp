@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useLevels } from './useLevels'
 import { MarketFilters } from './components/MarketFilters'
-import { compareRows, filters, professions, readSort, sortEqualWeight, type Order } from './marketView'
+import { compareRows, filters, marketParams, professions, readSort, sortEqualWeight, type Order } from './marketView'
 import { Button } from './components/Button'
 import { Checkbox } from './components/Checkbox'
 import { Choice } from './components/Choice'
@@ -17,6 +17,7 @@ import { TradeTable } from './components/TradeTable'
 import { MarketDialog } from './components/MarketDialog'
 import { Modal } from './components/Modal'
 import { base, load, indexCrew, type Data, type Notes } from './data'
+import { withPotential } from './potential'
 import { profits, type Settings } from './profit'
 
 function subscribe(fn: () => void) {
@@ -55,7 +56,7 @@ function Market({ data }: { data: Data }) {
   const id = url.pathname.slice(base.length).replace(/\/$/, '')
   const open = (next: string) => navigate(base + next + location.search)
   function update(values: Record<string, string | null>, replace = false) {
-    const next = new URLSearchParams(location.search)
+    const next = marketParams(location.search)
     next.delete('page')
     for (const [k, v] of Object.entries(values))
       if (v) next.set(k, v)
@@ -98,7 +99,7 @@ function Market({ data }: { data: Data }) {
     () =>
       Array.from((book?.rows ?? all).values(), (r) => {
         const product = products.get(r.itemId)!
-        return {
+        return withPotential({
           ...r,
           highest: all.get(r.itemId)?.highest ?? null,
           level: product.level,
@@ -113,7 +114,7 @@ function Market({ data }: { data: Data }) {
           category: categoryLabel(product),
           ratio: r.market && r.lowest != null ? ((r.lowest - r.market) * 100) / r.market : null,
           ...profits(r.itemId, book, settings),
-        }
+        }, book, settings)
       }),
     [book, all, products, settings, index, crew],
   )
@@ -122,8 +123,7 @@ function Market({ data }: { data: Data }) {
     .split(',')
     .filter((x) => valid.includes(x))
     .join(',')
-  const query = get('q').trim().toLowerCase(),
-    sold = get('sold') === '1'
+  const query = get('q').trim().toLowerCase()
   const [hidden, setHidden] = useState(readHidden)
   const [columnOrder, setColumnOrder] = useState(readColumnOrder)
   function changeColumns(next: typeof columnOrder) {
@@ -164,11 +164,10 @@ function Market({ data }: { data: Data }) {
           selected.includes(String(r.product.categoryId)) ||
           selected.includes(r.product.categoryId + '.' + r.product.subcategoryId)) &&
         (!query || [r.itemId, r.name, r.fqn].some((x) => x?.toLowerCase().includes(query))) &&
-        (!sold || (r.sold7d ?? 0) > 0) &&
         selection.matches(r),
     )
     return equalWeight ? sortEqualWeight(filtered, order) : filtered.sort(compareRows(order))
-  }, [rows, cats, query, sold, selection, order, equalWeight])
+  }, [rows, cats, query, selection, order, equalWeight])
   const product = products.get(id)
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
@@ -229,11 +228,6 @@ function Market({ data }: { data: Data }) {
           <MarketFilters
             value={selection} skills={crew.skills} update={update} count={sorted.length}
             levels={levels} saveLevels={saveLevels}
-          />
-          <Checkbox
-            label="Sold in 7 days"
-            checked={sold}
-            onChange={(v) => update({ sold: v ? '1' : null })}
           />
           <Button onClick={() => navigate(base)}>Clear filters</Button>
           {!book && pendingSort && (

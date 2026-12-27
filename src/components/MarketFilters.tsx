@@ -57,6 +57,7 @@ const sections = [
   ['Sales history', ['sold7d', 'sold30d', 'median7d', 'median30d', 'lastMedian']],
   ['Item', ['grade']],
   ['Total time in seconds', ['soloSeconds', 'crewSeconds']],
+  ['Profit potential', ['buyMaxUnit', 'buyMaxHour', 'ownMaxUnit', 'ownMaxHour']],
   ['Profit', ['buyUnit', 'buyBatch', 'buyHour', 'ownUnit', 'ownBatch', 'ownHour']],
 ] as const
 

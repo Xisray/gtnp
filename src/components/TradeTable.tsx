@@ -1,3 +1,4 @@
+import { Tooltip } from './Tooltip'
 import { formatDuration } from '../duration'
 import { Table, type Sort, type TableColumn } from './Table/Table'
 import { DetailedTooltip } from './DetailedTooltip'
@@ -28,6 +29,10 @@ const help: Record<Key, string> = {
   ownBatch: 'Profit after GTN tax for the planned batch using the selected self-supply route.',
   ownHour:
     'Profit per hour at Market after GTN tax, including all self-supply steps for your crew.',
+  buyMaxUnit: 'Maximum profit per unit when buying inputs at Lowest, limited by available supply.',
+  buyMaxHour: 'Maximum hourly profit with purchased inputs, limited by supply and crew size.',
+  ownMaxUnit: 'Maximum profit per unit using the selected self-supply route.',
+  ownMaxHour: 'Maximum hourly profit for your crew using self supply. ≈ marks an estimate.',
   soloSeconds: 'All crafts and missions in sequence for one companion. Filters use seconds.',
   crewSeconds: 'Total time with your crew. Blank crew size means unlimited. ≈ marks a feasible schedule that may take longer than optimal. Filters use seconds.',
   profession: 'Crew skills that produce, gather or use this item, including its GTN skill category.',
@@ -44,6 +49,7 @@ function itemKey(row: TradeItem) {
 function columnWidth(key: Key) {
   if (key === 'name') return 'min(24rem, 42vw)'
   if (key === 'category') return 'min(20rem, 55vw)'
+  if (key.includes('Max')) return '11rem'
   if (key === 'highest') return '9.5rem'
   if (key === 'profession') return '16rem'
   if (key === 'changedAt' || key === 'lastSold') return '11rem'
@@ -152,6 +158,23 @@ export function TradeTable({
         return new Date(v).toISOString().slice(0, 16).replace('T', ' ')
       if (key === 'soloSeconds' || key === 'crewSeconds')
         return (key === 'crewSeconds' && r.approximate ? '≈ ' : '') + formatDuration(v * 1000)
+      if (key === 'buyMaxUnit' || key === 'buyMaxHour' || key === 'ownMaxUnit' || key === 'ownMaxHour') {
+        const best = key.startsWith('buy') ? r.buyPotential : r.ownPotential
+        const hourly = key.endsWith('Hour')
+        const point = hourly ? best?.hour : best?.unit
+        if (!point) return '—'
+        const approximate = hourly && (best?.sampled || best?.approximate)
+        const hint = point === 'unbounded'
+          ? 'No finite maximum with unlimited companions'
+          : (approximate ? 'Best quantity found' : 'Quantity needed') + ' ×' + fmt(point.quantity)
+        return (
+          <Tooltip className="w-full justify-end" text={hint + (best?.assumed ? ' · Includes assumed yields' : '')}>
+            <span tabIndex={0} className={v < 0 ? 'text-red-300' : 'text-emerald-300'}>
+              {approximate ? '≈ ' : ''}{fmt(v)} ¤
+            </span>
+          </Tooltip>
+        )
+      }
       if (key === 'ratio') return Math.round(v) + '%'
       return (
         <span className={/^(buy|own)/.test(key) ? (v < 0 ? 'text-red-300' : 'text-emerald-300') : ''}>

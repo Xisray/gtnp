@@ -19,6 +19,10 @@ export const rangeKeys = [
   'ownUnit',
   'ownBatch',
   'ownHour',
+  'buyMaxUnit',
+  'buyMaxHour',
+  'ownMaxUnit',
+  'ownMaxHour',
   'soloSeconds',
   'crewSeconds',
 ] as const
@@ -108,8 +112,16 @@ export function professions(
     profession: names.join(', ') || null,
   }
 }
-export function filters(search: string, single: boolean, skills: string[]) {
+// Preserve old links and presets as an editable sales range.
+export function marketParams(search: string) {
   const params = new URLSearchParams(search)
+  if (params.get('sold') === '1' && !(Number(params.get('sold7dMin')) >= 1))
+    params.set('sold7dMin', '1')
+  params.delete('sold')
+  return params
+}
+export function filters(search: string, single: boolean, skills: string[]) {
+  const params = marketParams(search)
   const list = (key: string, valid: string[]) => [
     ...new Set((params.get(key) ?? '').split(',').filter((x) => valid.includes(x))),
   ]

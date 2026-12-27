@@ -1,6 +1,7 @@
 import type { Market, Product } from './data'
+import type { PotentialColumns } from './potential'
 import type { profits } from './profit'
-export type TradeItem = Market &
+export type TradeItem = Market & PotentialColumns &
   ReturnType<typeof profits> & {
     level: number | null
     grade: number | null
@@ -55,6 +56,10 @@ export const labels = {
   ownUnit: 'Self / unit',
   ownBatch: 'Self / batch',
   ownHour: 'Self / hour',
+  buyMaxUnit: 'Buy max / unit',
+  buyMaxHour: 'Buy max / hour',
+  ownMaxUnit: 'Self max / unit',
+  ownMaxHour: 'Self max / hour',
   soloSeconds: 'Total · solo (s)',
   crewSeconds: 'Total · crew (s)',
   profession: 'Professions',

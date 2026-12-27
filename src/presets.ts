@@ -1,8 +1,8 @@
 import { normalizeHidden, normalizeOrder, type Key } from './columns.ts'
-import { rangeKeys, rangeParam } from './marketView.ts'
+import { marketParams, rangeKeys, rangeParam } from './marketView.ts'
 
 const params = [
-  'server', 'category', 'q', 'sold', 'skills', 'role', 'sort', 'dir', 'sortMode',
+  'server', 'category', 'q', 'skills', 'role', 'sort', 'dir', 'sortMode',
   ...rangeKeys.flatMap((key) => [rangeParam(key, 'min'), rangeParam(key, 'max')]),
 ]
 
@@ -16,7 +16,7 @@ export type Preset = MarketView & { name: string; pinned: boolean }
 
 // Missing filters must clear the previous view without changing crafting paths.
 export function presetValues(search: string): Record<string, string | null> {
-  const query = new URLSearchParams(search)
+  const query = marketParams(search)
   return Object.fromEntries(params.map((key) => [key, query.get(key)]))
 }
 
