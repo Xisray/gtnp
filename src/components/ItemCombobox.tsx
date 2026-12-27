@@ -4,6 +4,7 @@ import type { TradeItem } from '../columns'
 import { color } from '../columns'
 import { Input } from './Input'
 import { ItemIcon } from './MaterialTree'
+import { ScrollArea } from './ScrollArea'
 
 type Props = {
   value: string
@@ -35,9 +36,9 @@ export function ItemCombobox({ value, change, suggestions, filter, renderOption 
 
   useLayoutEffect(() => {
     if (!open) return
-    if (active < 0) list.current!.scrollTop = 0
-    else list.current!.children[active]?.scrollIntoView({ block: 'nearest' })
-  }, [active, open, value])
+    const option = document.getElementById(id + '-' + Math.max(active, 0))
+    option?.scrollIntoView({ block: active < 0 ? 'start' : 'nearest' })
+  }, [active, open, value, id])
 
   function close() {
     setOpen(false)
@@ -91,16 +92,18 @@ export function ItemCombobox({ value, change, suggestions, filter, renderOption 
           minWidth: filter ? 'min(20rem, 100vw - 2rem)' : undefined,
         }}
         onMouseDown={event => event.preventDefault()}
-        className="fixed inset-auto top-[anchor(bottom)] left-[anchor(left)] m-0 max-h-[min(17rem,38dvh)] w-[anchor-size(width)] overflow-y-auto rounded border border-[#3a9ec2] bg-[#000e18] p-1 text-sm text-[#b2eaff] shadow-[inset_0_0_3px_#25addebf,0_4px_8px_#000a]"
+        className="fixed inset-auto top-[anchor(bottom)] left-[anchor(left)] m-0 w-[anchor-size(width)] overflow-hidden rounded border border-[#3a9ec2] bg-[#000e18] p-1 text-sm text-[#b2eaff] shadow-[inset_0_0_3px_#25addebf,0_4px_8px_#000a]"
       >
-        {matches.map((item, index) => renderOption(item, {
-          id: id + '-' + index,
-          role: 'option',
-          'aria-selected': active === index,
-          onClick: () => select(item),
-          className: 'flex w-full cursor-pointer items-center gap-2 rounded border border-transparent p-1 text-left hover:border-[#2688ad] hover:bg-[#07344a] aria-selected:border-[#51d69c] aria-selected:bg-[#082f28]',
-        }))}
-        {open && !matches.length && <p className="p-2 text-[#93b5cd]">{filter ? 'No matching items' : 'No matches. You can use the typed name.'}</p>}
+        <ScrollArea axis="vertical" className="max-h-[min(17rem,38dvh)]">
+          {matches.map((item, index) => renderOption(item, {
+            id: id + '-' + index,
+            role: 'option',
+            'aria-selected': active === index,
+            onClick: () => select(item),
+            className: 'flex w-full cursor-pointer items-center gap-2 rounded border border-transparent p-1 text-left hover:border-[#2688ad] hover:bg-[#07344a] aria-selected:border-[#51d69c] aria-selected:bg-[#082f28]',
+          }))}
+          {open && !matches.length && <p className="p-2 text-[#93b5cd]">{filter ? 'No matching items' : 'No matches. You can use the typed name.'}</p>}
+        </ScrollArea>
       </div>
     </div>
   )
