@@ -3,6 +3,27 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { compareRows, readSort, filters, professions } from '../src/marketView.ts'
 import { keys, moveColumn } from '../src/columns.ts'
+import { formatDuration, parseDuration } from '../src/duration.ts'
+
+test('Compact durations omit zero units and preserve saved milliseconds', () => {
+  assert.equal(formatDuration(null), 'Unknown')
+  assert.equal(formatDuration(0), '0s')
+  assert.equal(formatDuration(59_999.9), '1m')
+  for (const [ms, label] of [
+    [500, '0.5s'], [45_000, '45s'], [90_000, '1m 30s'], [3_600_000, '1h'],
+    [3_605_001, '1h 5.001s'], [90_061_000, '25h 1m 1s'],
+  ]) {
+    assert.equal(formatDuration(ms), label)
+    assert.equal(parseDuration(label), ms)
+  }
+})
+
+test('Duration input accepts seconds and abbreviated units', () => {
+  assert.equal(parseDuration('3600'), 3_600_000)
+  assert.equal(parseDuration(' 1H5m30s '), 3_930_000)
+  for (const invalid of ['', '0s', '-5', '2h 5', '1m 2m', '1.2345s', 'abc'])
+    assert.equal(parseDuration(invalid), null)
+})
 
 test('Columns move in both directions without changing the default order', () => {
   const initial = keys(true)

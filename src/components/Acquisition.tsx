@@ -1,3 +1,4 @@
+import { formatDuration } from '../duration'
 import { missionMatch } from '../materials'
 import { MissionCard } from './MissionCard'
 import { useState } from 'react'
@@ -64,7 +65,7 @@ function Result({ value, data }: { value: ProfitEstimate; data: Data }) {
       )}
       <div className="mt-1 flex flex-wrap justify-between gap-x-2 text-[13px] text-[#98c5dc]">
         {cost != null && <span>Cost {fmt(cost)} ¤</span>}
-        {totalTimeMs != null && <span>{fmt(totalTimeMs / 1000)} s / batch</span>}
+        {totalTimeMs != null && <span>{formatDuration(totalTimeMs)} / batch</span>}
       </div>
       {missing.length > 0 && (
         <details className="mt-2 text-[13px] text-amber-200">
@@ -138,7 +139,7 @@ export function Acquisition(ctx: Context) {
                 {data.crew.skills.find((skill) => skill.id === r.skillId)?.name} {r.skillLevel}
               </strong>
               <span>
-                Output ×{r.output.quantity} · {fmt(r.timeMs / 1000)} s
+                Output ×{r.output.quantity} · {formatDuration(r.timeMs)}
               </span>
               {r.deprecated && <span className="text-amber-200">Deprecated</span>}
               {r.sources.map((x, i) => (

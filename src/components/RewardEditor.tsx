@@ -1,4 +1,5 @@
 import { ItemIcon } from './MaterialTree'
+import { formatDuration, parseDuration } from '../duration'
 import { expected, validReward } from '../profit'
 import { color, fmt } from '../columns'
 import { useState } from 'react'
@@ -68,7 +69,7 @@ type Draft = { id: string; outcome: MissionRun['outcome']; rewards: { itemId: st
 export function RewardEditor({ ctx, m, close }: { ctx: Context; m: Mission; close: () => void }) {
   const { settings, item, save, data } = ctx
   const note = settings.notes[m.id]
-  const [duration, setDuration] = useState(note?.timeMs ? String(note.timeMs / 1000) : '')
+  const [duration, setDuration] = useState(note?.timeMs ? formatDuration(note.timeMs) : '')
   const [error, setError] = useState('')
   function newRun(): Draft {
     return { id: crypto.randomUUID(), outcome: 'normal', rewards: [{ itemId: item.id, value: '' }] }
@@ -99,8 +100,9 @@ export function RewardEditor({ ctx, m, close }: { ctx: Context; m: Mission; clos
   })
   function submit() {
     const result: MissionRun[] = []
-    if (duration && (!Number.isSafeInteger(+duration * 1000) || +duration <= 0))
-      return setError('Use positive seconds.')
+    const timeMs = parseDuration(duration)
+    if (duration.trim() && timeMs == null)
+      return setError('Enter a positive duration such as 1h 5m 30s or a number of seconds.')
     for (const run of runs) {
       const rewards: MissionRun['rewards'] = []
       for (const { itemId, value } of run.rewards) {
@@ -120,7 +122,7 @@ export function RewardEditor({ ctx, m, close }: { ctx: Context; m: Mission; clos
       save({
         missionId: m.id,
         patch: settings.patch,
-        timeMs: duration ? +duration * 1000 : null,
+        timeMs,
         runs: [...(note?.runs.filter((x) => x.outcome !== 'normal') ?? []), ...result],
       })
       close()
@@ -135,13 +137,13 @@ export function RewardEditor({ ctx, m, close }: { ctx: Context; m: Mission; clos
           <h3 className="font-sans text-lg font-bold text-[#ffce69]">Reward observations</h3>
           {m.timeMs != null ? (
             <span className="text-[#9bc6df]">
-              Duration {fmt(m.timeMs / 1000)} s · Cost {fmt(m.cost)} ¤
+              Duration {formatDuration(m.timeMs)} · Cost {fmt(m.cost)} ¤
             </span>
           ) : (
             <Input
               className="w-44"
-              label="Duration (seconds)"
-              type="number"
+              label="Duration (h, m, s)"
+              placeholder="1h 5m 30s"
               value={duration}
               onChange={setDuration}
             />

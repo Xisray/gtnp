@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { formatDuration } from '../duration'
 import type { Mission, MissionDrop } from '../models/crew'
 import type { Context } from './Acquisition'
 import { estimate, expected } from '../profit'
@@ -78,12 +79,6 @@ export function MissionCard({
   const result = book && estimate(item.id, book, settings, 'self-supply', m)
   const hourly = result?.profitPerHour
   const skill = data.crew.skills.find((s) => s.id === m.skillId)
-  const seconds = duration ? duration / 1000 : 0
-  const time = seconds
-    ? [seconds >= 60 && Math.floor(seconds / 60) + 'm', seconds % 60 !== 0 && fmt(seconds % 60) + 's']
-        .filter(Boolean)
-        .join(' ')
-    : 'Unknown'
   return (
     <details open={expanded} className="group/mission rounded-lg border border-[#1e5675] bg-[#031323]">
       <summary className="grid cursor-pointer list-none grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 rounded-lg bg-[#062235] px-3 py-2.5 hover:bg-[#093149] sm:grid-cols-[auto_minmax(0,1fr)_minmax(16rem,42%)]">
@@ -102,7 +97,7 @@ export function MissionCard({
         </span>
         <span className="col-span-2 grid grid-cols-3 gap-2 max-sm:border-t max-sm:border-[#20506b] max-sm:pt-2 sm:col-span-1">
           <Stat label="Run cost">{fmt(m.cost)} ¤</Stat>
-          <Stat label="Duration">{time}</Stat>
+          <Stat label="Duration">{formatDuration(duration)}</Stat>
           <Stat label="Profit / hour">
             {hourly == null ? (
               '—'
