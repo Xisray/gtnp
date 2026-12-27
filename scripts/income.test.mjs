@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { unitSale } from '../src/profit.ts'
-import { income, parseEntries, revise, sell, unitAmounts, validateBatch } from '../src/income.ts'
+import { income, netTotal, parseEntries, revise, sell, unitAmounts, validateBatch } from '../src/income.ts'
 
 const listed = { id: '1', item: 'Crystal', server: 'Star Forge', price: 250, quantity: 3, status: 'listed' }
 const sold = { id: '2', item: 'Metal', server: 'Darth Malgus', price: 125, quantity: 5, status: 'sold' }
@@ -13,7 +13,7 @@ test('Listings and sales show the same unit payout and fee after rounding', () =
 })
 
 test('Net receipts reconstruct the gross unit price without taxing income twice', () => {
-  const receipt = { ...sold, status: 'received', price: 128486, quantity: 2 }
+  const receipt = { ...sold, basis: 'net', price: 128486, quantity: 2 }
   assert.deepEqual(unitAmounts(receipt), { price: 68098, payout: 64243, fee: 3855, tax: 6 })
   assert.equal(income(receipt), 128486)
   assert.deepEqual(unitAmounts({ ...receipt, price: 125 }), { price: 66.25, payout: 62.5, fee: 3.75, tax: 6 })
@@ -23,7 +23,7 @@ test('Reverse estimates reproduce net amounts near every GTN rate change', () =>
   for (const limit of [1e6, 1e7, 1e8, 5e8, 1e9]) {
     for (const delta of [-1, 0, 1]) {
       const payout = unitSale(limit).payout + delta
-      const estimate = unitAmounts({ ...sold, status: 'received', quantity: 1, price: payout })
+      const estimate = unitAmounts({ ...sold, basis: 'net', quantity: 1, price: payout })
       assert.deepEqual(unitSale(estimate.price), { payout, tax: estimate.tax })
     }
   }
@@ -32,7 +32,32 @@ test('Reverse estimates reproduce net amounts near every GTN rate change', () =>
 test('Only sold units earn income and direct receipts are already net totals', () => {
   assert.equal(income(listed), 0)
   assert.equal(income({ ...sold, price: 68098 }), 64243 * 5)
-  assert.equal(income({ ...sold, status: 'received' }), 125)
+  assert.equal(income({ ...sold, basis: 'net' }), 125)
+})
+
+test('Old payment records load as sold with the exact net amount', () => {
+  const [receipt] = parseEntries(JSON.stringify([{ ...sold, status: 'received' }]))
+  assert.deepEqual(receipt, { ...sold, basis: 'net' })
+  assert.equal(income(receipt), 125)
+})
+
+test('Changing quantity preserves the edited amount independently of sale status', () => {
+  assert.equal(netTotal(listed), 708)
+  assert.equal(netTotal({ ...listed, quantity: 2 }), 472)
+  const row = { ...listed, basis: 'net', price: 128486, quantity: 2 }
+  assert.equal(unitAmounts(row).price, 68098)
+  assert.equal(netTotal({ ...row, quantity: 1 }), 128486)
+  assert.equal(income(row), 0)
+  assert.equal(income({ ...row, status: 'sold' }), 128486)
+})
+
+test('Splitting a net listing allocates whole credits without losing the remainder', () => {
+  const row = { ...listed, basis: 'net', price: 100 }
+  const [sale, rest] = sell(row, 1)
+  assert.equal(income(sale), 33)
+  assert.equal(netTotal(rest), 67)
+  assert.equal(income(rest), 0)
+  assert.equal(income(sell(rest, 2)[0]), 67)
 })
 
 test('Partial sale keeps unsold stock and a distinct sale, then sells the remainder', () => {

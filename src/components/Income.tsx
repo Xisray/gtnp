@@ -1,9 +1,9 @@
 import { useId, useMemo, useState } from 'react'
 import { fmt } from '../columns'
 import type { Data } from '../data'
-import { income, revise, sell, unitAmounts, validateBatch, type Entry } from '../income'
+import { income, netTotal, revise, sell, unitAmounts, validateBatch, type Entry } from '../income'
 import { saveIncome, useIncome } from '../incomeStorage'
-import { unitSale } from '../profit'
+import { Checkbox } from './Checkbox'
 import { Button } from './Button'
 import { Choice } from './Choice'
 import { Input } from './Input'
@@ -13,11 +13,6 @@ import { ScrollArea } from './ScrollArea'
 type Props = { data: Data; server?: string }
 type Action = { type: 'add'; item?: string } | { type: 'edit' | 'sell' | 'delete'; entry: Entry }
 const titles = { add: 'Add to income', edit: 'Edit entry', sell: 'Mark as sold', delete: 'Delete entry' }
-const modes = [
-  { value: 'listed', label: 'Listed' },
-  { value: 'sold', label: 'Sold · list price' },
-  { value: 'received', label: 'Sold · net payment' },
-] as const
 const primary = 'border-[#51d69c]! bg-[#082f28]! font-bold text-[#92ffc3]! enabled:hover:bg-[#12503e]!'
 
 function newRow(server = '', item = ''): Entry {
@@ -84,43 +79,47 @@ export function IncomeDialog({ data, server, action, close }: Props & { action: 
             <Input label="Quantity sold" type="number" min={1} max={action.entry.quantity} required
               value={rows[0].quantity || ''} onChange={v => update(rows[0].id, { quantity: +v })} />
             <p className="text-[#92ffc3]">
-              {fmt(income({ ...rows[0], status: 'sold' }))} ¤ after {unitSale(action.entry.price).tax}% GTN tax
+              {fmt(netTotal(action.entry, rows[0].quantity))} ¤ after {unitAmounts(action.entry).tax}% GTN tax
             </p>
           </>
         ) : (
           <>
-            <p className="text-[#93b5cd]">Enter the list price per unit or the total net payment for an already sold batch.</p>
-            {rows.map((row, i) => (
-              <fieldset key={row.id} className="min-w-0 rounded border border-[#164d6e] bg-[#000912] p-3">
-                <legend className="px-1 text-xs font-bold text-[#ffbb29]">#{i + 1}</legend>
-                <div className="grid grid-cols-2 gap-2 lg:grid-cols-[minmax(0,1fr)_12rem_13rem_7rem_11rem]">
-                  <ItemField data={data} value={row.item} change={item => update(row.id, { item })} />
-                  {servers.length ? (
-                    <Choice label="Server" options={servers} value={row.server || null} placeholder="Select server"
-                      onChange={v => update(row.id, { server: v ?? '' })} className="max-sm:col-span-full" />
-                  ) : (
-                    <Input label="Server" required value={row.server} onChange={server => update(row.id, { server })} />
-                  )}
-                  <Choice label="Status" options={[...modes]} value={row.status} className="max-sm:col-span-full"
-                    onChange={v => {
-                      const status = modes.find(mode => mode.value === v)?.value ?? 'listed'
-                      const changedBasis = (status === 'received') !== (row.status === 'received')
-                      update(row.id, { status, price: changedBasis ? 0 : row.price })
-                    }} />
-                  <Input label="Quantity" type="number" required min={1} value={row.quantity || ''}
-                    onChange={v => update(row.id, { quantity: +v })} />
-                  <Input label={row.status === 'received' ? 'Net total ¤' : 'Unit price ¤'} type="number" required min={1}
-                    value={row.price || ''} onChange={v => update(row.id, { price: +v })} />
-                </div>
-                <div className="mt-2 flex items-center justify-between gap-2 text-xs">
-                  <span className="text-[#7cc8e8]">
-                    {row.status === 'listed' ? 'Listed value' : 'Net income'} · {fmt(row.status === 'listed' ? row.price * row.quantity : income(row))} ¤
-                    {row.status === 'sold' && row.price > 0 && ` after ${unitSale(row.price).tax}% GTN tax`}
-                  </span>
-                  {rows.length > 1 && <Button onClick={() => setRows(rows.filter(r => r.id !== row.id))}>Remove</Button>}
-                </div>
-              </fieldset>
-            ))}
+            <p className="text-[#93b5cd]">Enter the unit price or net income for the whole batch. Check Sold to count it as income.</p>
+            {rows.map((row, i) => {
+              const { price, tax, fee } = unitAmounts(row)
+              const fromNet = row.basis === 'net'
+              return (
+                <fieldset key={row.id} className="min-w-0 rounded border border-[#164d6e] bg-[#000912] p-3">
+                  <legend className="px-1 text-xs font-bold text-[#ffbb29]">#{i + 1}</legend>
+                  <div className="grid grid-cols-2 items-end gap-2 lg:grid-cols-[minmax(0,1fr)_12rem_7rem_11rem_12rem_auto]">
+                    <ItemField data={data} value={row.item} change={item => update(row.id, { item })} />
+                    {servers.length ? (
+                      <Choice label="Server" className="max-sm:col-span-full" options={servers} value={row.server || null} placeholder="Select server"
+                        onChange={v => update(row.id, { server: v ?? '' })} />
+                    ) : (
+                      <Input label="Server" className="max-sm:col-span-full" required value={row.server} onChange={server => update(row.id, { server })} />
+                    )}
+                    <Input label="Quantity" type="number" required min={1} value={row.quantity || ''}
+                      onChange={v => update(row.id, { quantity: +v })} />
+                    <Input label="Unit price ¤" type="number" required min={fromNet ? 0 : 1}
+                      step={fromNet && !Number.isInteger(price) ? 'any' : 1}
+                      value={fromNet ? Number(price.toFixed(2)) || '' : row.price || ''}
+                      onChange={v => update(row.id, { basis: 'unit', price: +v })} />
+                    <Input label="Net income ¤" type="number" required min={1} value={netTotal(row) || ''}
+                      onChange={v => update(row.id, { basis: 'net', price: +v })} />
+                    <Checkbox label="Sold" className="max-sm:col-start-2 max-sm:row-start-3" checked={row.status === 'sold'}
+                      onChange={sold => update(row.id, { status: sold ? 'sold' : 'listed' })} />
+                  </div>
+                  <div className="mt-2 flex items-center justify-between gap-2 text-xs">
+                    <span className="text-[#7cc8e8]">
+                      {price > 0 && (fromNet ? 'Estimated unit price · ' : '')}
+                      {price > 0 && `GTN fee per unit (${tax}%) · ${fmt(fee)} ¤`}
+                    </span>
+                    {rows.length > 1 && <Button onClick={() => setRows(rows.filter(r => r.id !== row.id))}>Remove</Button>}
+                  </div>
+                </fieldset>
+              )
+            })}
           </>
         )}
         {error && <p role="alert" className="text-amber-300">{error}</p>}
@@ -138,7 +137,7 @@ export function IncomeDialog({ data, server, action, close }: Props & { action: 
 
 function UnitPrices({ entry }: { entry: Entry }) {
   const { price, payout, fee, tax } = unitAmounts(entry)
-  const estimate = entry.status === 'received' ? '≈ ' : ''
+  const estimate = entry.basis === 'net' ? '≈ ' : ''
   return (
     <>
       <div>

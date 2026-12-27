@@ -6,22 +6,25 @@ export type Entry = {
   server: string
   price: number
   quantity: number
-  // Price is per unit except for a directly recorded net payment for the entire sale.
-  status: 'listed' | 'sold' | 'received'
+  status: 'listed' | 'sold'
+  // The amount entered by the user is either a unit price (default) or a batch payout.
+  basis?: 'unit' | 'net'
 }
 
 function valid(entry: Entry) {
   return entry && typeof entry.id === 'string' && entry.id &&
     typeof entry.item === 'string' && entry.item.trim() &&
     typeof entry.server === 'string' && entry.server.trim() &&
-    ['listed', 'sold', 'received'].includes(entry.status) &&
+    ['listed', 'sold'].includes(entry.status) &&
+    (entry.basis === undefined || entry.basis === 'unit' || entry.basis === 'net') &&
     Number.isSafeInteger(entry.price) && entry.price > 0 &&
     Number.isSafeInteger(entry.quantity) && entry.quantity > 0 &&
-    (entry.status === 'received' || Number.isSafeInteger(entry.price * entry.quantity))
+    (entry.basis === 'net' || Number.isSafeInteger(entry.price * entry.quantity))
 }
 
 export function parseEntries(raw: string | null): Entry[] {
-  const entries = JSON.parse(raw ?? '[]')
+  const entries = JSON.parse(raw ?? '[]', (key, value) =>
+    key && value?.status === 'received' ? { ...value, status: 'sold', basis: 'net' } : value)
   if (!Array.isArray(entries) || !entries.every(valid) || new Set(entries.map(e => e.id)).size !== entries.length)
     throw Error('Cannot read saved income records. No changes were made.')
   return entries
@@ -34,8 +37,8 @@ export function validateBatch(entries: Entry[]) {
 }
 
 export function unitAmounts(entry: Entry) {
-  if (entry.status === 'received') {
-    const payout = entry.price / entry.quantity
+  if (entry.basis === 'net') {
+    const payout = entry.quantity > 0 ? entry.price / entry.quantity : 0
     const { price, tax } = estimateUnitPrice(payout)
     return { price, payout, fee: price - payout, tax }
   }
@@ -43,10 +46,14 @@ export function unitAmounts(entry: Entry) {
   return { price: entry.price, payout, fee: entry.price - payout, tax }
 }
 
+export function netTotal(entry: Entry, quantity = entry.quantity) {
+  if (entry.basis !== 'net') return unitSale(entry.price).payout * quantity
+  if (quantity === entry.quantity) return entry.price
+  return Math.round(entry.price * (quantity / entry.quantity))
+}
+
 export function income(entry: Entry) {
-  if (entry.status === 'listed') return 0
-  if (entry.status === 'received') return entry.price
-  return unitSale(entry.price).payout * entry.quantity
+  return entry.status === 'listed' ? 0 : netTotal(entry)
 }
 
 export function sell(entry: Entry, quantity: number): Entry[] {
@@ -54,9 +61,15 @@ export function sell(entry: Entry, quantity: number): Entry[] {
     throw Error('Choose a quantity within the listed amount.')
   const sold: Entry = { ...entry, quantity, status: 'sold' }
   if (quantity === entry.quantity) return [sold]
+  const remaining = { ...entry, quantity: entry.quantity - quantity }
+  if (entry.basis === 'net') {
+    sold.price = netTotal(entry, quantity)
+    remaining.price = entry.price - sold.price
+    if (!sold.price || !remaining.price) throw Error('The net payment is too small to split into whole credits.')
+  }
   return [
     { ...sold, id: crypto.randomUUID() },
-    { ...entry, quantity: entry.quantity - quantity },
+    remaining,
   ]
 }
 
