@@ -52,6 +52,15 @@ export function netTotal(entry: Entry, quantity = entry.quantity) {
   return Math.round(entry.price * (quantity / entry.quantity))
 }
 
+// Keep the stored batch amount for existing receipts, including uneven splits.
+export function toUnitDraft(entry: Entry) {
+  return entry.basis === 'net' ? { ...entry, price: entry.price / entry.quantity } : entry
+}
+
+export function fromUnitDraft(row: Entry) {
+  return row.basis === 'net' ? { ...row, price: Math.round(row.price * row.quantity) } : row
+}
+
 export function income(entry: Entry) {
   return entry.status === 'listed' ? 0 : netTotal(entry)
 }

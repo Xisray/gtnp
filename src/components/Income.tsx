@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from 'react'
 import { fmt } from '../columns'
 import type { Data } from '../data'
-import { income, netTotal, revise, sell, unitAmounts, validateBatch, type Entry } from '../income'
+import { fromUnitDraft, income, netTotal, revise, sell, toUnitDraft, unitAmounts, validateBatch, type Entry } from '../income'
 import { saveIncome, useIncome } from '../incomeStorage'
 import { Checkbox } from './Checkbox'
 import { Button } from './Button'
@@ -33,7 +33,7 @@ function ItemField({ data, value, change }: { data: Data; value: string; change:
     return [...names]
   }, [data, value])
   return (
-    <div className="min-w-0 max-lg:col-span-full">
+    <div className="min-w-0 max-sm:col-span-full">
       <Input label="Item" list={id} autoComplete="off" placeholder="Item name" required value={value} onChange={change} />
       <datalist id={id}>{matches.map(name => <option key={name} value={name} />)}</datalist>
     </div>
@@ -42,7 +42,7 @@ function ItemField({ data, value, change }: { data: Data; value: string; change:
 
 export function IncomeDialog({ data, server, action, close }: Props & { action: Action; close: () => void }) {
   const original = action.type === 'add' ? undefined : action.entry
-  const [rows, setRows] = useState(() => [action.type === 'add' ? newRow(server, action.item) : action.entry])
+  const [rows, setRows] = useState(() => [action.type === 'add' ? newRow(server, action.item) : toUnitDraft(action.entry)])
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const names = new Set(data.books.map(b => b.server.name))
@@ -58,7 +58,7 @@ export function IncomeDialog({ data, server, action, close }: Props & { action: 
     setSaving(true)
     try {
       const replacement = action.type === 'delete' ? [] : action.type === 'sell'
-        ? sell(action.entry, rows[0].quantity) : validateBatch(rows)
+        ? sell(action.entry, rows[0].quantity) : validateBatch(rows.map(fromUnitDraft))
       await saveIncome(entries => original ? revise(entries, original, replacement) : [...replacement, ...entries])
       close()
     } catch (reason) {
@@ -69,7 +69,7 @@ export function IncomeDialog({ data, server, action, close }: Props & { action: 
   }
 
   return (
-    <Modal title={titles[action.type]} width={selling || action.type === 'delete' ? '28rem' : '73rem'} onClose={close}>
+    <Modal title={titles[action.type]} width={selling || action.type === 'delete' ? '28rem' : '40rem'} onClose={close}>
       <form onSubmit={event => { event.preventDefault(); void submit() }} className="space-y-3 py-2">
         {action.type === 'delete' ? (
           <p className="wrap-anywhere">Delete {fmt(action.entry.quantity)} × {action.entry.item} on {action.entry.server}?</p>
@@ -84,14 +84,13 @@ export function IncomeDialog({ data, server, action, close }: Props & { action: 
           </>
         ) : (
           <>
-            <p className="text-[#93b5cd]">Enter the unit price or net income for the whole batch. Check Sold to count it as income.</p>
             {rows.map((row, i) => {
-              const { price, tax, fee } = unitAmounts(row)
+              const { price, payout, tax, fee } = unitAmounts({ ...row, quantity: 1 })
               const fromNet = row.basis === 'net'
               return (
-                <fieldset key={row.id} className="min-w-0 rounded border border-[#164d6e] bg-[#000912] p-3">
-                  <legend className="px-1 text-xs font-bold text-[#ffbb29]">#{i + 1}</legend>
-                  <div className="grid grid-cols-2 items-end gap-2 lg:grid-cols-[minmax(0,1fr)_12rem_7rem_11rem_12rem_auto]">
+                <fieldset key={row.id} className="min-w-0 space-y-3 rounded border border-[#164d6e] bg-[#000912] p-3">
+                  {rows.length > 1 && <legend className="px-1 text-xs font-bold text-[#ffbb29]">#{i + 1}</legend>}
+                  <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
                     <ItemField data={data} value={row.item} change={item => update(row.id, { item })} />
                     {servers.length ? (
                       <Choice label="Server" className="max-sm:col-span-full" options={servers} value={row.server || null} placeholder="Select server"
@@ -99,24 +98,30 @@ export function IncomeDialog({ data, server, action, close }: Props & { action: 
                     ) : (
                       <Input label="Server" className="max-sm:col-span-full" required value={row.server} onChange={server => update(row.id, { server })} />
                     )}
-                    <Input label="Quantity" type="number" required min={1} value={row.quantity || ''}
-                      onChange={v => update(row.id, { quantity: +v })} />
+                  </div>
+                  <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-[1fr_1fr_6rem_auto]">
                     <Input label="Unit price ¤" type="number" required min={fromNet ? 0 : 1}
                       step={fromNet && !Number.isInteger(price) ? 'any' : 1}
                       value={fromNet ? Number(price.toFixed(2)) || '' : row.price || ''}
                       onChange={v => update(row.id, { basis: 'unit', price: +v })} />
-                    <Input label="Net income ¤" type="number" required min={1} value={netTotal(row) || ''}
+                    <Input label="Net per unit ¤" type="number" required min={Number.isInteger(payout) ? 1 : 0}
+                      step={Number.isInteger(payout) ? 1 : 'any'} value={Number(payout.toFixed(2)) || ''}
                       onChange={v => update(row.id, { basis: 'net', price: +v })} />
-                    <Checkbox label="Sold" className="max-sm:col-start-2 max-sm:row-start-3" checked={row.status === 'sold'}
+                    <Input label="Quantity" type="number" required min={1} value={row.quantity || ''}
+                      onChange={v => update(row.id, { quantity: +v })} />
+                    <Checkbox label="Sold" checked={row.status === 'sold'}
                       onChange={sold => update(row.id, { status: sold ? 'sold' : 'listed' })} />
                   </div>
-                  <div className="mt-2 flex items-center justify-between gap-2 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#164d6e] pt-2 text-xs tabular-nums">
                     <span className="text-[#7cc8e8]">
-                      {price > 0 && (fromNet ? 'Estimated unit price · ' : '')}
-                      {price > 0 && `GTN fee per unit (${tax}%) · ${fmt(fee)} ¤`}
+                      GTN fee per unit {price > 0 && `(${tax}%)`} · {fromNet && price > 0 && '≈ '}{fmt(fee)} ¤
                     </span>
-                    {rows.length > 1 && <Button onClick={() => setRows(rows.filter(r => r.id !== row.id))}>Remove</Button>}
+                    <span className="flex items-center gap-2 text-[#b2eaff]">
+                      {row.status === 'sold' ? 'Total income' : 'Potential income'}
+                      <strong className="text-base text-[#92ffc3]">{fmt(netTotal(fromUnitDraft(row)))} ¤</strong>
+                    </span>
                   </div>
+                  {rows.length > 1 && <Button className="text-xs" onClick={() => setRows(rows.filter(r => r.id !== row.id))}>Remove</Button>}
                 </fieldset>
               )
             })}

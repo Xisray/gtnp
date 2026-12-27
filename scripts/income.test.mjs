@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { unitSale } from '../src/profit.ts'
-import { income, netTotal, parseEntries, revise, sell, unitAmounts, validateBatch } from '../src/income.ts'
+import { fromUnitDraft, income, netTotal, parseEntries, revise, sell, toUnitDraft, unitAmounts, validateBatch } from '../src/income.ts'
 
 const listed = { id: '1', item: 'Crystal', server: 'Star Forge', price: 250, quantity: 3, status: 'listed' }
 const sold = { id: '2', item: 'Metal', server: 'Darth Malgus', price: 125, quantity: 5, status: 'sold' }
@@ -41,7 +41,23 @@ test('Old payment records load as sold with the exact net amount', () => {
   assert.equal(income(receipt), 125)
 })
 
-test('Changing quantity preserves the edited amount independently of sale status', () => {
+test('Both unit inputs produce the same potential income regardless of sale status', () => {
+  for (const draft of [{ ...listed, price: 68098 }, { ...listed, basis: 'net', price: 64243 }]) {
+    const row = fromUnitDraft({ ...draft, quantity: 23 })
+    assert.equal(netTotal(row), 1477589)
+    assert.equal(income(row), 0)
+    assert.equal(income({ ...row, status: 'sold' }), 1477589)
+    assert.equal(toUnitDraft(row).price, draft.price)
+    assert.equal(netTotal(fromUnitDraft({ ...draft, quantity: 2 })), 128486)
+  }
+})
+
+test('Editing existing payments retains the full amount even for recurring decimals', () => {
+  const row = { ...sold, basis: 'net', quantity: 3, price: 100 }
+  assert.deepEqual(fromUnitDraft(toUnitDraft(row)), row)
+})
+
+test('Stored net totals are already after tax', () => {
   assert.equal(netTotal(listed), 708)
   assert.equal(netTotal({ ...listed, quantity: 2 }), 472)
   const row = { ...listed, basis: 'net', price: 128486, quantity: 2 }
