@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from 'react'
 import { fmt } from '../columns'
 import type { Data } from '../data'
-import { income, revise, sell, validateBatch, type Entry } from '../income'
+import { income, revise, sell, unitAmounts, validateBatch, type Entry } from '../income'
 import { saveIncome, useIncome } from '../incomeStorage'
 import { unitSale } from '../profit'
 import { Button } from './Button'
@@ -136,6 +136,26 @@ export function IncomeDialog({ data, server, action, close }: Props & { action: 
   )
 }
 
+function UnitPrices({ entry }: { entry: Entry }) {
+  const { payout, fee, tax } = unitAmounts(entry)
+  return (
+    <>
+      <div>
+        <p className="text-xs text-[#7cc8e8]">Unit price</p>
+        {entry.status === 'received' ? '—' : fmt(entry.price) + ' ¤'}
+      </div>
+      <div>
+        <p className="text-xs text-[#7cc8e8]">Fee per unit{tax !== null && ` (${tax}%)`}</p>
+        {fee === null ? '—' : fmt(fee) + ' ¤'}
+      </div>
+      <div className="text-[#92ffc3]">
+        <p className="text-xs text-[#7cc8e8]">Net per unit</p>
+        {fmt(payout)} ¤
+      </div>
+    </>
+  )
+}
+
 export function Income(props: Props) {
   const entries = useIncome()
   const [action, setAction] = useState<Action>()
@@ -163,18 +183,17 @@ export function Income(props: Props) {
         <div className="divide-y divide-[#103349] rounded border border-[#164d6e] bg-[#00060b]">
           {!entries.length && <p className="px-3 py-10 text-center text-[#93b5cd]">Add a listing or a completed sale to start tracking income.</p>}
           {entries.map(entry => (
-            <article key={entry.id} className="grid grid-cols-2 items-center gap-3 p-3 tabular-nums hover:bg-[#041c2b] sm:grid-cols-4 lg:grid-cols-[minmax(0,1fr)_6rem_7rem_10rem_10rem_16rem]">
-              <div className="max-lg:col-span-2">
+            <article key={entry.id} className="grid grid-cols-2 items-center gap-3 p-3 wrap-anywhere tabular-nums hover:bg-[#041c2b] sm:grid-cols-4 xl:grid-cols-[minmax(0,1fr)_4rem_4.5rem_7rem_8rem_7rem_8rem_15.5rem]">
+              <div className="max-xl:col-span-2">
                 <strong className="wrap-anywhere text-[#f4fbff]">{entry.item}</strong>
                 <p className="text-xs wrap-anywhere text-[#93b5cd]">{entry.server}</p>
               </div>
               <span className={entry.status === 'listed' ? 'text-[#ffbb29]' : 'text-[#92ffc3]'}>{entry.status === 'listed' ? 'Listed' : 'Sold'}</span>
               <div><p className="text-xs text-[#7cc8e8]">Quantity</p>{fmt(entry.quantity)}</div>
-              <div><p className="text-xs text-[#7cc8e8]">{entry.status === 'received' ? 'Net per unit' : 'Unit price'}</p>
-                {fmt(entry.status === 'received' ? entry.price / entry.quantity : entry.price)} ¤</div>
+              <UnitPrices entry={entry} />
               <div className="text-[#92ffc3]"><p className="text-xs text-[#7cc8e8]">Net income</p>
                 {entry.status === 'listed' ? '—' : fmt(income(entry)) + ' ¤'}</div>
-              <div className="flex flex-wrap justify-end gap-1.5 max-lg:col-span-2">
+              <div className="flex flex-wrap justify-end gap-1.5 max-xl:col-span-full">
                 {entry.status === 'listed' && <Button className={primary} onClick={() => setAction({ type: 'sell', entry })}>Mark sold</Button>}
                 <Button onClick={() => setAction({ type: 'edit', entry })}>Edit</Button>
                 <Button onClick={() => setAction({ type: 'delete', entry })}>Delete</Button>

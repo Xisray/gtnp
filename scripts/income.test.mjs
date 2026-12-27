@@ -1,9 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { income, parseEntries, revise, sell, validateBatch } from '../src/income.ts'
+import { income, parseEntries, revise, sell, unitAmounts, validateBatch } from '../src/income.ts'
 
 const listed = { id: '1', item: 'Crystal', server: 'Star Forge', price: 250, quantity: 3, status: 'listed' }
 const sold = { id: '2', item: 'Metal', server: 'Darth Malgus', price: 125, quantity: 5, status: 'sold' }
+
+test('Listings and sales show the same unit payout and fee after rounding', () => {
+  for (const entry of [listed, sold]) {
+    assert.deepEqual(unitAmounts({ ...entry, price: 68098 }), { payout: 64243, fee: 3855, tax: 6 })
+  }
+  assert.deepEqual(unitAmounts({ ...sold, status: 'received', price: 125, quantity: 2 }),
+    { payout: 62.5, fee: null, tax: null })
+})
 
 test('Only sold units earn income and direct receipts are already net totals', () => {
   assert.equal(income(listed), 0)

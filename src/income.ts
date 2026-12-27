@@ -33,6 +33,13 @@ export function validateBatch(entries: Entry[]) {
   return entries.map(entry => ({ ...entry, item: entry.item.trim(), server: entry.server.trim() }))
 }
 
+export function unitAmounts(entry: Entry) {
+  if (entry.status === 'received')
+    return { payout: entry.price / entry.quantity, fee: null, tax: null }
+  const { payout, tax } = unitSale(entry.price)
+  return { payout, fee: entry.price - payout, tax }
+}
+
 export function income(entry: Entry) {
   if (entry.status === 'listed') return 0
   if (entry.status === 'received') return entry.price
