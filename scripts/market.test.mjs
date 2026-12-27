@@ -3,7 +3,39 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { compareRows, readSort, filters, professions } from '../src/marketView.ts'
 import { keys, moveColumn } from '../src/columns.ts'
+import { parsePresets, presetSearch, presetValues } from '../src/presets.ts'
 import { formatDuration, parseDuration } from '../src/duration.ts'
+
+test('Presets restore filters and multi-sort without overwriting crafting paths', () => {
+  const search = new URLSearchParams({
+    server: '1', q: 'a & b', category: '3,4.2', skills: '7,9', role: 'used', sold: '1',
+    ratioMin: '-5', buyHourMax: '0', sort: 'lowest,units', dir: 'asc,desc', sortMode: 'equal',
+  })
+  const view = {
+    name: 'Trade', pinned: true, multi: true, hidden: ['grade', 'lastSold'],
+    columnOrder: keys(true).reverse(), search: presetSearch('?' + search + '&paths=1.2&page=4&obtainable=1'),
+  }
+  const [preset] = parsePresets(JSON.stringify([view]))
+  assert.deepEqual(preset, view)
+  assert.deepEqual(new URLSearchParams(preset.search), search)
+  const values = presetValues(preset.search)
+  assert.equal(values.unitsMax, null)
+  assert.equal(values.paths, undefined)
+  assert.equal(values.page, undefined)
+  for (const key of search.keys()) assert.equal(presetValues('')[key], null)
+})
+
+test('Presets ignore broken records and reconcile saved columns with the current table', () => {
+  const saved = {
+    name: 'Old', search: '', multi: false, hidden: ['name', 'removed', 'units'],
+    columnOrder: ['market', 'removed', 'market'],
+  }
+  const presets = parsePresets(JSON.stringify([null, {}, saved]))
+  assert.equal(presets.length, 1)
+  assert.equal(presets[0].pinned, false)
+  assert.deepEqual(presets[0].hidden, ['units'])
+  assert.deepEqual(presets[0].columnOrder, ['market', ...keys(true).filter((key) => key !== 'market')])
+})
 
 test('Compact durations omit zero units and preserve saved milliseconds', () => {
   assert.equal(formatDuration(null), 'Unknown')

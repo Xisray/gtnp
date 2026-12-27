@@ -7,6 +7,8 @@ import { Checkbox } from './components/Checkbox'
 import { Choice } from './components/Choice'
 import { Input } from './components/Input'
 import { ColumnPicker } from './components/ColumnPicker'
+import { Presets } from './components/Presets'
+import { presetValues } from './presets'
 import {
   csv, keys, fmt, categoryLabel, labels, readHidden, saveHidden, readColumnOrder, saveColumnOrder,
 } from './columns'
@@ -104,6 +106,14 @@ function Market({ data }: { data: Data }) {
     sold = get('sold') === '1'
   const [hidden, setHidden] = useState(readHidden)
   const [columnOrder, setColumnOrder] = useState(readColumnOrder)
+  function changeColumns(next: typeof columnOrder) {
+    setColumnOrder(next)
+    saveColumnOrder(next)
+  }
+  function changeHidden(next: typeof hidden) {
+    setHidden(next)
+    saveHidden(next)
+  }
   const available = keys(!!book, columnOrder)
   const fields = available.filter((k) => !hidden.includes(k))
   const single = !!book
@@ -206,18 +216,21 @@ function Market({ data }: { data: Data }) {
           )}
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <Checkbox label="Multi-sort" checked={multi} onChange={setMulti} />
+            <Presets
+              view={{ search: url.search, multi, hidden, columnOrder }}
+              apply={(preset) => {
+                changeColumns(preset.columnOrder)
+                changeHidden(preset.hidden)
+                setMulti(preset.multi)
+                update(presetValues(preset.search))
+              }}
+            />
             <ColumnPicker
               single={single}
               order={columnOrder}
-              onReorder={(next) => {
-                setColumnOrder(next)
-                saveColumnOrder(next)
-              }}
+              onReorder={changeColumns}
               hidden={hidden}
-              onChange={(next) => {
-                setHidden(next)
-                saveHidden(next)
-              }}
+              onChange={changeHidden}
             />
             <Button aria-label="Download CSV" disabled={!sorted.length} onClick={() => csv(sorted, fields)}>
               <span className="max-sm:sr-only">Download </span>CSV

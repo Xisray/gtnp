@@ -76,11 +76,15 @@ export function categoryLabel({ category, sub }: Product) {
 }
 
 const orderPreference = 'gtnp:column-order'
+export function normalizeOrder(saved: unknown[]): Key[] {
+  const known = saved.filter((key): key is Key => defaultOrder.includes(key as Key))
+  return [...new Set([...known, ...defaultOrder])]
+}
 export function readColumnOrder(): Key[] {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(orderPreference) ?? 'null')
     if (Array.isArray(saved)) {
-      return [...new Set([...saved.filter((key) => defaultOrder.includes(key)), ...defaultOrder])]
+      return normalizeOrder(saved)
     }
   } catch {
     // Storage may be disabled or contain invalid JSON.
@@ -110,14 +114,15 @@ export function moveColumn(order: Key[], single: boolean, from: Key, to: Key) {
 
 const preference = 'gtnp:hidden-columns'
 const extras: Key[] = ['profession', 'level', 'grade', 'rating', 'quality', 'lastSold', 'lastMedian']
+export function normalizeHidden(saved: unknown[]) {
+  return defaultOrder.filter((k) => k !== 'name' && saved.includes(k))
+}
 export function readHidden(): Key[] {
   try {
     const raw = localStorage.getItem(preference)
     if (raw == null) return extras
     const saved: unknown = JSON.parse(raw)
-    return Array.isArray(saved)
-      ? (Object.keys(labels) as Key[]).filter((k) => k !== 'name' && saved.includes(k))
-      : []
+    return Array.isArray(saved) ? normalizeHidden(saved) : []
   } catch {
     return extras
   }
