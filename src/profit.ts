@@ -171,18 +171,28 @@ export function acquisitionPlan(
   const crew = time == null ? null : schedule(id, jobs, settings.companions)
   return { plan, jobs, cost, time, assumedYield, crewTimeMs: crew?.time ?? null, exact: crew?.exact ?? false, missing }
 }
-function taxPercent(price: number) {
-  if (price <= 1_000_000) return 6
-  if (price <= 10_000_000) return 8
-  if (price <= 100_000_000) return 10
-  if (price <= 500_000_000) return 12
-  if (price <= 1_000_000_000) return 14
-  return 16
-}
+const taxBands = [
+  { limit: 1_000_000, tax: 6 },
+  { limit: 10_000_000, tax: 8 },
+  { limit: 100_000_000, tax: 10 },
+  { limit: 500_000_000, tax: 12 },
+  { limit: 1_000_000_000, tax: 14 },
+  { limit: Infinity, tax: 16 },
+]
 
 export function unitSale(price: number) {
-  const tax = taxPercent(price)
+  const { tax } = taxBands.find(band => price <= band.limit)!
   return { tax, payout: Math.round((price * 100) / (100 + tax)) }
+}
+
+export function estimateUnitPrice(payout: number) {
+  // Adjacent bands overlap in net payouts. Prefer the lowest applicable rate.
+  const { tax } = taxBands.find(band =>
+    payout <= Math.round((band.limit * 100) / (100 + band.tax)),
+  )!
+  const gross = payout * (100 + tax) / 100
+  // A fractional payout is an average over a batch, not a single rounded sale.
+  return { price: Number.isInteger(payout) ? Math.round(gross) : gross, tax }
 }
 
 export function estimate(

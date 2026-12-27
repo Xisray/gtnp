@@ -137,16 +137,17 @@ export function IncomeDialog({ data, server, action, close }: Props & { action: 
 }
 
 function UnitPrices({ entry }: { entry: Entry }) {
-  const { payout, fee, tax } = unitAmounts(entry)
+  const { price, payout, fee, tax } = unitAmounts(entry)
+  const estimate = entry.status === 'received' ? '≈ ' : ''
   return (
     <>
       <div>
         <p className="text-xs text-[#7cc8e8]">Unit price</p>
-        {entry.status === 'received' ? '—' : fmt(entry.price) + ' ¤'}
+        {estimate}{fmt(price)} ¤
       </div>
       <div>
-        <p className="text-xs text-[#7cc8e8]">Fee per unit{tax !== null && ` (${tax}%)`}</p>
-        {fee === null ? '—' : fmt(fee) + ' ¤'}
+        <p className="text-xs text-[#7cc8e8]">Fee per unit ({tax}%)</p>
+        {estimate}{fmt(fee)} ¤
       </div>
       <div className="text-[#92ffc3]">
         <p className="text-xs text-[#7cc8e8]">Net per unit</p>

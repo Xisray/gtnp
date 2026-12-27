@@ -1,4 +1,4 @@
-import { unitSale } from './profit.ts'
+import { estimateUnitPrice, unitSale } from './profit.ts'
 
 export type Entry = {
   id: string
@@ -34,10 +34,13 @@ export function validateBatch(entries: Entry[]) {
 }
 
 export function unitAmounts(entry: Entry) {
-  if (entry.status === 'received')
-    return { payout: entry.price / entry.quantity, fee: null, tax: null }
+  if (entry.status === 'received') {
+    const payout = entry.price / entry.quantity
+    const { price, tax } = estimateUnitPrice(payout)
+    return { price, payout, fee: price - payout, tax }
+  }
   const { payout, tax } = unitSale(entry.price)
-  return { payout, fee: entry.price - payout, tax }
+  return { price: entry.price, payout, fee: entry.price - payout, tax }
 }
 
 export function income(entry: Entry) {

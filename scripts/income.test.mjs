@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { unitSale } from '../src/profit.ts'
 import { income, parseEntries, revise, sell, unitAmounts, validateBatch } from '../src/income.ts'
 
 const listed = { id: '1', item: 'Crystal', server: 'Star Forge', price: 250, quantity: 3, status: 'listed' }
@@ -7,10 +8,25 @@ const sold = { id: '2', item: 'Metal', server: 'Darth Malgus', price: 125, quant
 
 test('Listings and sales show the same unit payout and fee after rounding', () => {
   for (const entry of [listed, sold]) {
-    assert.deepEqual(unitAmounts({ ...entry, price: 68098 }), { payout: 64243, fee: 3855, tax: 6 })
+    assert.deepEqual(unitAmounts({ ...entry, price: 68098 }), { price: 68098, payout: 64243, fee: 3855, tax: 6 })
   }
-  assert.deepEqual(unitAmounts({ ...sold, status: 'received', price: 125, quantity: 2 }),
-    { payout: 62.5, fee: null, tax: null })
+})
+
+test('Net receipts reconstruct the gross unit price without taxing income twice', () => {
+  const receipt = { ...sold, status: 'received', price: 128486, quantity: 2 }
+  assert.deepEqual(unitAmounts(receipt), { price: 68098, payout: 64243, fee: 3855, tax: 6 })
+  assert.equal(income(receipt), 128486)
+  assert.deepEqual(unitAmounts({ ...receipt, price: 125 }), { price: 66.25, payout: 62.5, fee: 3.75, tax: 6 })
+})
+
+test('Reverse estimates reproduce net amounts near every GTN rate change', () => {
+  for (const limit of [1e6, 1e7, 1e8, 5e8, 1e9]) {
+    for (const delta of [-1, 0, 1]) {
+      const payout = unitSale(limit).payout + delta
+      const estimate = unitAmounts({ ...sold, status: 'received', quantity: 1, price: payout })
+      assert.deepEqual(unitSale(estimate.price), { payout, tax: estimate.tax })
+    }
+  }
 })
 
 test('Only sold units earn income and direct receipts are already net totals', () => {
