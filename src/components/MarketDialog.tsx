@@ -1,6 +1,7 @@
 import { ItemIcon } from './MaterialTree'
 import { useEffect, useState } from 'react'
 import { Button } from './Button'
+import { IncomeDialog } from './Income'
 import { Checkbox } from './Checkbox'
 import { ScrollArea } from './ScrollArea'
 import { Modal } from './Modal'
@@ -176,6 +177,7 @@ export function MarketDialog(props: Context & { onClose: () => void }) {
     ...listings.flatMap((l) => l.sales.map((s) => s.time)),
   )
   const [selected, setSelected] = useState(book?.server.name ?? '')
+  const [adding, setAdding] = useState(false)
   const [days, setDays] = useState(30)
   const [logScale, setLogScale] = useState(true)
   const visible = listings
@@ -224,6 +226,9 @@ export function MarketDialog(props: Context & { onClose: () => void }) {
           </p>
         </div>
       </div>
+      <Button className="mb-3" onClick={() => setAdding(true)}>+ Add to income</Button>
+      {adding && <IncomeDialog data={data} server={selected} action={{ type: 'add', item: item.name ?? '' }}
+        close={() => setAdding(false)} />}
       <Acquisition {...props} book={data.books.find((b) => b.server.name === selected)} />
       <section aria-label="Price history" className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <h4 className={`${heading} w-full`}>Price history</h4>
