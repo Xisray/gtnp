@@ -2,7 +2,8 @@ import { Tooltip } from './Tooltip'
 import { formatDuration } from '../duration'
 import { Table, type Sort, type TableColumn } from './Table/Table'
 import { DetailedTooltip } from './DetailedTooltip'
-import { type Key, type TradeItem, color, labels, fmt, materialLabel } from '../columns'
+import { type Key, type TradeItem, color, labels, fmt, materialParts } from '../columns'
+import { MarketFacts, TooltipFacts } from './TooltipFacts'
 const help: Record<Key, string> = {
   name: 'Item name and quality color. Click anywhere on the row for details.',
   category: 'GTN category and subcategory for this item.',
@@ -106,17 +107,14 @@ export function TradeTable({
             body={
               <>
                 {(r.product.kind || r.product.grade != null) && (
-                  <span className="block text-[#58dafa]">{materialLabel(r.product)}</span>
+                  <TooltipFacts className="text-[#58dafa]" parts={materialParts(r.product)} />
                 )}
                 {r.product.skillName && <span className="block">Crew skill · {r.product.skillName}</span>}
                 {r.assumedYield && (
                   <span className="block text-amber-200">Estimated yield · Open item to review assumptions and add observations</span>
                 )}
                 {r.category}
-                <br />
-                {fmt(r.units ?? 0)} listed
-                {!!r.lowest && <> · Lowest {fmt(r.lowest)} ¤</>}
-                {!!r.market && <> · Market {fmt(r.market)} ¤</>}
+                <MarketFacts row={r} />
               </>
             }
             footer={<>Vendor {fmt(r.vendor)} ¤</>}

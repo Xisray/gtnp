@@ -11,6 +11,7 @@ import type { Mission, MissionSupplement, Recipe } from '../models/crew'
 import type { ProfitEstimate } from '../models/profit'
 import { MaterialTree, ItemIcon, ItemTooltip } from './MaterialTree'
 import { Tooltip } from './Tooltip'
+import { TooltipFacts } from './TooltipFacts'
 import { formatPeriod } from './marketHistory'
 import { acquisitionPlan, estimate, outputUnits, unitSale, type Settings } from '../profit'
 import { Button } from './Button'
@@ -278,10 +279,11 @@ export function Acquisition(ctx: Context) {
                       ctx={ctx}
                       item={product}
                       extra={
-                        <span className="block">
-                          {skill?.name} {r.skillLevel} · Output ×{outputUnits(r, s)}
-                          {!r.output.quantity && !s.craftYields?.[r.id] && ' (assumed)'}
-                        </span>
+                        <TooltipFacts parts={[
+                          [skill?.name, r.skillLevel].join(' ').trim(),
+                          'Output ×' + outputUnits(r, s) +
+                            (!r.output.quantity && !s.craftYields?.[r.id] ? ' (assumed)' : ''),
+                        ]} />
                       }
                     >
                       <button

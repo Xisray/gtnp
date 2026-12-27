@@ -2,7 +2,8 @@ import type { ReactElement, ReactNode } from 'react'
 import type { Product } from '../data'
 import type { AcquisitionStep } from '../models/profit'
 import type { Context } from './Acquisition'
-import { color, fmt, materialLabel } from '../columns'
+import { color, fmt, materialLabel, materialParts } from '../columns'
+import { MarketFacts, TooltipFacts } from './TooltipFacts'
 import { TooltipPopover } from './Tooltip'
 import { simpleTooltipClass } from './tooltipStyle'
 
@@ -67,14 +68,12 @@ export function ItemTooltip({
           <strong className="block text-base" style={{ color: color(item?.quality ?? null) }}>
             {item?.name ?? 'Unknown item'}
           </strong>
-          <span className="block text-[#58dafa]">{materialLabel(item)}</span>
+          <TooltipFacts className="text-[#58dafa]" parts={materialParts(item)} />
           {item?.skillName && <span className="block">Crew skill · {item.skillName}</span>}
           {extra}
           {book && (
             <span className="mt-1 block border-t border-[#20506b] pt-1">
-              {book.server.name} · {fmt(row?.units ?? 0)} listed
-              {!!row?.lowest && <> · Lowest {fmt(row.lowest)} ¤</>}
-              {!!row?.market && <> · Market {fmt(row.market)} ¤</>}
+              <MarketFacts row={row} server={book.server.name} />
             </span>
           )}
           {item?.vendor != null && <span className="block">Vendor {fmt(item.vendor)} ¤</span>}
@@ -124,10 +123,10 @@ export function MaterialTree({
                 item={item}
                 extra={
                   <>
-                    <span className="block">
-                      Required ×{fmt(quantity)}
-                      {depth > 0 && ' · ' + fmt(quantity / runs) + ' per craft'}
-                    </span>
+                    <TooltipFacts parts={[
+                      'Required ×' + fmt(quantity),
+                      depth > 0 && fmt(quantity / runs) + ' per craft',
+                    ]} />
                     {source.type === 'mission' && (source.assumed
                       ? 'Assuming one mission per craft'
                       : 'Yield / normal run ' + fmt(source.expectedUnitsPerRun))}

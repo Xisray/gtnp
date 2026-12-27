@@ -23,10 +23,13 @@ export function qualityName(q: number | null) {
   return q == null ? 'Unknown quality' : (qualities[q] ?? 'Quality ' + q)
 }
 
-export function materialLabel(item?: Product) {
+export function materialParts(item?: Product) {
   return [qualityName(item?.quality ?? null), item?.kind, item?.grade != null && 'Grade ' + item.grade]
-    .filter(Boolean)
-    .join(' · ')
+    .filter((part): part is string => !!part)
+}
+
+export function materialLabel(item?: Product) {
+  return materialParts(item).join(' · ')
 }
 const colors = ['#aaaaaa', '#eeeeee', '#ffffff', '#00fe00', '#1d8cfe', '#bf00fd', '#ffdf5e', '#ff9623']
 export function color(q: number | null) {
