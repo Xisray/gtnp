@@ -50,7 +50,7 @@ export function ItemCombobox({ value, change, suggestions, filter, renderOption 
   }
 
   return (
-    <div className={filter ? 'relative w-48 max-sm:w-[calc(50%-4px)]' : 'relative min-w-0'} style={{ anchorName: anchor }}>
+    <div className={filter ? 'relative w-80 max-sm:w-[calc(100%-8.5rem)]' : 'relative min-w-0'} style={{ anchorName: anchor }}>
       <Input
         label={filter ? 'Filter' : 'Item'} placeholder={filter ? 'Search items' : 'Item name'}
         autoComplete="off" required={!filter} clearable={filter}
@@ -85,7 +85,11 @@ export function ItemCombobox({ value, change, suggestions, filter, renderOption 
       {(!filter || !value) && <span aria-hidden className="pointer-events-none absolute right-3 bottom-3.5 border-x-[5px] border-t-[6px] border-x-transparent border-t-[#99e1f4] max-sm:bottom-5" />}
       <div
         ref={list} id={id} role="listbox" aria-label="Items" popover="manual"
-        style={{ positionAnchor: anchor, positionTryFallbacks: 'flip-block, flip-inline' }}
+        style={{
+          positionAnchor: anchor,
+          positionTryFallbacks: 'flip-block, flip-inline',
+          minWidth: filter ? 'min(20rem, 100vw - 2rem)' : undefined,
+        }}
         onMouseDown={event => event.preventDefault()}
         className="fixed inset-auto top-[anchor(bottom)] left-[anchor(left)] m-0 max-h-[min(17rem,38dvh)] w-[anchor-size(width)] overflow-y-auto rounded border border-[#3a9ec2] bg-[#000e18] p-1 text-sm text-[#b2eaff] shadow-[inset_0_0_3px_#25addebf,0_4px_8px_#000a]"
       >
@@ -117,9 +121,9 @@ export function MarketItemFilter({ rows, value, change }: Pick<Props, 'value' | 
   return (
     <ItemCombobox filter value={value} change={change} suggestions={suggestions}
       renderOption={(item, props) => (
-        <div key={item.id} {...props}>
-          <ItemIcon compact item={item} />
-          <strong className="min-w-0 wrap-anywhere" style={{ color: color(item.quality) }}>{item.name}</strong>
+        <div key={item.id} {...props} className={props.className + ' py-0.5'}>
+          <ItemIcon compact="small" item={item} />
+          <span className="min-w-0 text-[13px] leading-tight wrap-anywhere" style={{ color: color(item.quality) }}>{item.name}</span>
         </div>
       )}
     />

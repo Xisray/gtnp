@@ -13,13 +13,14 @@ export function ItemIcon({
 }: {
   item?: Product
   quantity?: number
-  compact?: boolean
+  compact?: boolean | 'small'
 }) {
   return (
     <span
       className={
-        'relative grid shrink-0 place-items-center overflow-hidden rounded-md border-2 bg-black ' +
-        (compact ? 'size-10' : 'size-14 max-sm:size-11')
+        'relative grid shrink-0 place-items-center overflow-hidden bg-black ' +
+        (compact === 'small' ? 'size-6 rounded-sm border' :
+          compact ? 'size-10 rounded-md border-2' : 'size-14 rounded-md border-2 max-sm:size-11')
       }
       style={{ borderColor: color(item?.quality ?? null) }}
     >
