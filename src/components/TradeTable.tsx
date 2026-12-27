@@ -54,11 +54,13 @@ export function TradeTable({
   setSort,
   open,
   multi,
+  equalWeight,
   single,
 }: {
   rows: TradeItem[]
   fields: Key[]
   multi: boolean
+  equalWeight: boolean
   single: boolean
   sort: Sort<TradeItem>[]
   setSort: (s: Sort<TradeItem>[]) => void
@@ -156,6 +158,7 @@ export function TradeTable({
       rowKey={itemKey}
       onRow={(row) => open(row.itemId)}
       multi={multi}
+      equalWeight={equalWeight}
       sort={sort}
       setSort={setSort}
     />

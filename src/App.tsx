@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useLevels } from './useLevels'
 import { MarketFilters } from './components/MarketFilters'
-import { compareRows, filters, professions, readSort, type Order } from './marketView'
+import { compareRows, filters, professions, readSort, sortEqualWeight, type Order } from './marketView'
 import { Button } from './components/Button'
 import { Checkbox } from './components/Checkbox'
 import { Choice } from './components/Choice'
@@ -12,6 +12,7 @@ import { presetValues } from './presets'
 import {
   csv, keys, fmt, categoryLabel, labels, readHidden, saveHidden, readColumnOrder, saveColumnOrder,
 } from './columns'
+import { SortBar } from './components/SortBar'
 import { TradeTable } from './components/TradeTable'
 import { MarketDialog } from './components/MarketDialog'
 import { Modal } from './components/Modal'
@@ -117,7 +118,8 @@ function Market({ data }: { data: Data }) {
   const available = keys(!!book, columnOrder)
   const fields = available.filter((k) => !hidden.includes(k))
   const single = !!book
-  const [multi, setMulti] = useState(() => get('sort').includes(','))
+  const equalWeight = get('sortMode') === 'equal'
+  const [multi, setMulti] = useState(() => equalWeight || get('sort').includes(','))
   const pendingSort = keys(true).find((k) => /^(buy|own)/.test(k) && get('sort').split(',').includes(k))
   const selection = useMemo(
     () =>
@@ -137,22 +139,21 @@ function Market({ data }: { data: Data }) {
   }
   const sorted = useMemo(() => {
     const selected = cats.split(',')
-    return rows
-      .filter(
-        (r) =>
-          (!cats ||
-            selected.includes(String(r.product.categoryId)) ||
-            selected.includes(r.product.categoryId + '.' + r.product.subcategoryId)) &&
-          (!query || [r.itemId, r.name, r.fqn].some((x) => x?.toLowerCase().includes(query))) &&
-          (!sold || (r.sold7d ?? 0) > 0) &&
-          selection.matches(r),
-      )
-      .sort(compareRows(order))
-  }, [rows, cats, query, sold, selection, order])
+    const filtered = rows.filter(
+      (r) =>
+        (!cats ||
+          selected.includes(String(r.product.categoryId)) ||
+          selected.includes(r.product.categoryId + '.' + r.product.subcategoryId)) &&
+        (!query || [r.itemId, r.name, r.fqn].some((x) => x?.toLowerCase().includes(query))) &&
+        (!sold || (r.sold7d ?? 0) > 0) &&
+        selection.matches(r),
+    )
+    return equalWeight ? sortEqualWeight(filtered, order) : filtered.sort(compareRows(order))
+  }, [rows, cats, query, sold, selection, order, equalWeight])
   const product = products.get(id)
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
-      <main className="flex min-h-0 flex-1 flex-col gap-3 p-3 text-sm text-[#b2eaff] md:p-6">
+      <main className="flex min-h-0 flex-1 flex-col gap-2 p-3 text-sm text-[#b2eaff] max-sm:gap-1.5 md:p-6">
         <div className="flex items-center gap-x-5 text-xs text-[#93b5cd] max-lg:flex-col max-lg:items-end max-sm:text-[10px]">
           <strong className="text-[#b2eaff] tabular-nums">
             {fmt(sorted.length)} items · {fmt(sorted.reduce((sum, r) => sum + (r.units ?? 0), 0))} units
@@ -236,48 +237,14 @@ function Market({ data }: { data: Data }) {
               <span className="max-sm:sr-only">Download </span>CSV
             </Button>
           </div>
-          {(multi || order.length > 1 || order.some((o) => hidden.includes(o.key))) && (
-            <div className="flex w-full flex-wrap items-center gap-2 text-xs max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:whitespace-nowrap">
-              <span className="max-sm:sr-only">Sort priority</span>
-              {order.map((o, i) => (
-                <div key={o.key} className="flex items-center rounded border border-[#164d6e]">
-                  <button
-                    className="p-1.5 text-[#ffce69]"
-                    onClick={() =>
-                      setOrder(
-                        order.with(i, {
-                          ...o,
-                          direction: o.direction === 'ascending' ? 'descending' : 'ascending',
-                        }),
-                      )
-                    }
-                  >
-                    {i + 1}. {labels[o.key]} {o.direction === 'ascending' ? '▲' : '▼'}
-                  </button>
-                  {i > 0 && (
-                    <button
-                      className="px-2"
-                      aria-label={'Move ' + labels[o.key] + ' earlier'}
-                      onClick={() => setOrder(order.with(i - 1, o).with(i, order[i - 1]))}
-                    >
-                      ←
-                    </button>
-                  )}
-                  <button
-                    className="px-2"
-                    aria-label={'Remove ' + labels[o.key] + ' sort'}
-                    onClick={() => setOrder(order.filter((v) => v !== o))}
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
-              <span className="max-sm:sr-only">
-                {multi
-                  ? 'Click a header to add or reverse a sort level.'
-                  : 'Shift-click a header to add a sort level.'}
-              </span>
-            </div>
+          {(multi || equalWeight || order.length > 1 || order.some((o) => hidden.includes(o.key))) && (
+            <SortBar
+              order={order}
+              setOrder={setOrder}
+              multi={multi}
+              equalWeight={equalWeight}
+              setEqualWeight={(equal) => update({ sortMode: equal ? 'equal' : null })}
+            />
           )}
         </div>
         <TradeTable
@@ -285,6 +252,7 @@ function Market({ data }: { data: Data }) {
           open={open}
           fields={fields}
           multi={multi}
+          equalWeight={equalWeight}
           single={single}
           sort={order}
           setSort={(next) => setOrder(next as Order[])}

@@ -4,10 +4,11 @@ import { Tooltip } from '../Tooltip'
 type TableHeaderProps<Row> = {
   columns: TableColumn<Row>[]
   sort: Sort<Row>[]
+  equalWeight: boolean
   onSort: (column: TableColumn<Row>, shift: boolean) => void
 }
 
-export function TableHeader<Row>({ columns, sort, onSort }: TableHeaderProps<Row>) {
+export function TableHeader<Row>({ columns, sort, equalWeight, onSort }: TableHeaderProps<Row>) {
   return (
     <thead className="sticky top-0 z-10">
       <tr>
@@ -18,7 +19,7 @@ export function TableHeader<Row>({ columns, sort, onSort }: TableHeaderProps<Row
             <button
               type="button"
               onClick={(e) => onSort(column, e.shiftKey)}
-              aria-description={direction ? 'Sort priority ' + (rank + 1) + ', ' + direction : undefined}
+              aria-description={direction && (equalWeight ? 'Equal weight, ' : 'Sort priority ' + (rank + 1) + ', ') + direction}
               className={`
                 flex h-9 w-full items-center gap-1 px-2 text-xs leading-[1.1] font-semibold
                 tracking-[0.03em] whitespace-nowrap uppercase hover:text-[#f4fbff]
@@ -34,7 +35,7 @@ export function TableHeader<Row>({ columns, sort, onSort }: TableHeaderProps<Row
                   aria-hidden="true"
                   className={column.numeric ? 'order-first text-[0.625rem]' : 'text-[0.625rem]'}
                 >
-                  {sort.length > 1 && rank + 1}
+                  {!equalWeight && sort.length > 1 && rank + 1}
                   {direction === 'ascending' ? '▲' : '▼'}
                 </span>
               )}
@@ -44,7 +45,7 @@ export function TableHeader<Row>({ columns, sort, onSort }: TableHeaderProps<Row
             <th
               key={String(column.key)}
               scope="col"
-              aria-sort={rank === 0 ? direction : undefined}
+              aria-sort={rank === 0 && (!equalWeight || sort.length === 1) ? direction : undefined}
               className={`
                 ${column.numeric ? 'text-right' : 'text-left'} border-b border-[#164d6e] bg-[linear-gradient(#04202f,#00121d)] p-0
                 first:sticky first:left-0 first:z-10

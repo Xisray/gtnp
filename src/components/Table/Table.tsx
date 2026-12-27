@@ -42,11 +42,12 @@ type TableProps<Row> = {
   rowKey: (row: Row) => string | number
   onRow: (row: Row) => void
   multi: boolean
+  equalWeight: boolean
   sort: Sort<Row>[]
   setSort: (s: Sort<Row>[]) => void
 }
 
-export function Table<Row>({ label, columns, rows, rowKey, sort, setSort, multi, onRow }: TableProps<Row>) {
+export function Table<Row>({ label, columns, rows, rowKey, sort, setSort, multi, equalWeight, onRow }: TableProps<Row>) {
   'use no memo' // TanStack Virtual reads mutable scroll state on each render.
   const viewport = useRef<HTMLDivElement>(null)
   const hint = useRef<HTMLSpanElement>(null)
@@ -147,7 +148,7 @@ export function Table<Row>({ label, columns, rows, rowKey, sort, setSort, multi,
             <col key={String(c.key)} style={{ width: c.width }} />
           ))}
         </colgroup>
-        <TableHeader columns={columns} sort={sort} onSort={sortBy} />
+        <TableHeader columns={columns} sort={sort} equalWeight={equalWeight} onSort={sortBy} />
         <tbody>
           {spacer(before)}
           {visible.map(({ index, key }) => (

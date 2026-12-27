@@ -36,20 +36,45 @@ export function readSort(sort: string, dir: string, single: boolean): Order[] {
   return order.length ? order : [{ key: 'sold30d', direction: 'descending' }]
 }
 const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
+function compareColumn(a: TradeItem, b: TradeItem, { key, direction }: Order) {
+  const x = a[key], y = b[key]
+  if (x === y || (x == null && y == null)) return 0
+  if (x == null) return 1
+  if (y == null) return -1
+  const diff =
+    typeof x === 'number' && typeof y === 'number' ? x - y : collator.compare(String(x), String(y))
+  return direction === 'ascending' ? diff : -diff
+}
+function compareId(a: TradeItem, b: TradeItem) {
+  return a.itemId < b.itemId ? -1 : a.itemId > b.itemId ? 1 : 0
+}
 export function compareRows(order: Order[]) {
   return (a: TradeItem, b: TradeItem) => {
-    for (const { key, direction } of order) {
-      const x = a[key],
-        y = b[key]
-      if (x === y || (x == null && y == null)) continue
-      if (x == null) return 1
-      if (y == null) return -1
-      const diff =
-        typeof x === 'number' && typeof y === 'number' ? x - y : collator.compare(String(x), String(y))
-      if (diff) return direction === 'ascending' ? diff : -diff
+    for (const column of order) {
+      const diff = compareColumn(a, b, column)
+      if (diff) return diff
     }
-    return a.itemId < b.itemId ? -1 : a.itemId > b.itemId ? 1 : 0
+    return compareId(a, b)
   }
+}
+export function sortEqualWeight(rows: TradeItem[], order: Order[]) {
+  const ranked = rows.map((row) => ({ row, total: 0 }))
+  for (const column of order) {
+    ranked.sort((a, b) => compareColumn(a.row, b.row, column))
+    let start = 0
+    while (start < ranked.length) {
+      const first = ranked[start].row
+      let end = start + 1
+      while (end < ranked.length && compareColumn(first, ranked[end].row, column) === 0) end++
+      // The group occupies places start + 1 through end, inclusive.
+      const rank = first[column.key] == null ? ranked.length : (start + 1 + end) / 2
+      for (let i = start; i < end; i++) ranked[i].total += rank
+      start = end
+    }
+  }
+  // Every row has the same divisor, so rank sums give the same order as means.
+  ranked.sort((a, b) => a.total - b.total || compareId(a.row, b.row))
+  return ranked.map(({ row }) => row)
 }
 export function professions(
   product: Product,

@@ -1,7 +1,7 @@
 import { materialDetails, missionMatch, parseMaterial } from '../src/materials.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { compareRows, readSort, filters, professions } from '../src/marketView.ts'
+import { compareRows, readSort, sortEqualWeight, filters, professions } from '../src/marketView.ts'
 import { keys, moveColumn } from '../src/columns.ts'
 import { parsePresets, presetSearch, presetValues } from '../src/presets.ts'
 import { formatDuration, parseDuration } from '../src/duration.ts'
@@ -99,6 +99,38 @@ test('Sort by priority with missing fields last and exact item ID ties', () => {
     ['3', '6', '4', '1', '2', '5', '0'],
   )
 })
+test('Equal weight is independent of column order and every unique column can change the result', () => {
+  const rows = [
+    { itemId: 'b', lowest: 1, units: 20, market: 30 },
+    { itemId: 'c', lowest: 2, units: 10, market: 10 },
+    { itemId: 'a', lowest: 3, units: 30, market: 20 },
+  ]
+  const order = readSort('lowest,units,market', 'asc,desc,asc', true)
+  const ids = (columns) => sortEqualWeight(rows, columns).map((r) => r.itemId)
+  // Cyclic ranks (1,2,3), (2,3,1), (3,1,2) tie on average.
+  assert.deepEqual(ids(order), ['a', 'b', 'c'])
+  for (const [i, column] of order.entries()) {
+    const direction = column.direction === 'ascending' ? 'descending' : 'ascending'
+    const changed = order.with(i, { ...column, direction })
+    assert.notDeepEqual(ids(changed), ids(order), column.key)
+    assert.deepEqual(ids(changed.toReversed()), ids(changed))
+    assert.deepEqual(ids([changed[1], changed[2], changed[0]]), ids(changed))
+  }
+})
+
+test('Equal weight averages tied places and assigns every missing value the last place', () => {
+  const rows = [
+    { itemId: 'd', units: 9, lowest: 4 },
+    { itemId: 'e', units: 9, lowest: 3 },
+    { itemId: 'c', units: 2, lowest: 2 },
+    { itemId: 'a', units: null, lowest: 1 },
+    { itemId: 'b', lowest: 5 },
+  ]
+  const order = readSort('units,lowest', 'desc,asc', true)
+  // Rank sums in input order are 5.5, 4.5, 5, 6, 10.
+  assert.deepEqual(sortEqualWeight(rows, order).map((r) => r.itemId), ['e', 'c', 'd', 'a', 'b'])
+})
+
 test('Batch filters and sorting apply only to single servers', () => {
   const query = '?buyBatchMin=-15&ownBatchMax=25'
   const f = filters(query, true, [])
