@@ -9,7 +9,7 @@ import type { ProfitEstimate } from '../models/profit'
 import { MaterialTree, ItemIcon, ItemTooltip } from './MaterialTree'
 import { Tooltip } from './Tooltip'
 import { formatPeriod } from './marketHistory'
-import { acquisitionPlan, estimate, type Settings } from '../profit'
+import { acquisitionPlan, estimate, unitSale, type Settings } from '../profit'
 import { Button } from './Button'
 import { fmt, color } from '../columns'
 import { RewardEditor } from './RewardEditor'
@@ -101,6 +101,8 @@ export function Acquisition(ctx: Context) {
   const missions = [...confirmed.map((m) => ({ m, match: undefined })), ...suggestions]
   const locations = data.crew.locations.filter((l) => l.itemId === id)
   const paths = availablePaths(id, s.index, s.levels)
+  const price = book?.rows.get(id)?.market
+  const sale = price == null ? null : unitSale(price)
   const active = selectPath(paths, s.paths[id])
   function link(target: string) {
     return (
@@ -127,6 +129,22 @@ export function Acquisition(ctx: Context) {
           </span>
         )}
       </div>
+      {sale && (
+        <dl className="flex flex-wrap gap-x-8 gap-y-2 rounded-md border border-[#195473] bg-[#000d18] px-3 py-2 tabular-nums">
+          <div>
+            <dt className="text-xs text-[#95bdd3]">List at Market / unit</dt>
+            <dd className="font-bold text-[#ffce69]">{fmt(price)} ¤</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-[#95bdd3]">GTN tax</dt>
+            <dd>{sale.tax}%</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-[#95bdd3]">You receive / unit</dt>
+            <dd className="font-bold text-[#75eab0]">{fmt(sale.payout)} ¤</dd>
+          </div>
+        </dl>
+      )}
       {s.paths[id] && (
         <Button onClick={() => choose(id, '')}>Restore automatic path</Button>
       )}
@@ -166,7 +184,7 @@ export function Acquisition(ctx: Context) {
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-2">
                     <h5 className="font-sans text-base font-bold text-[#ffbb29]">Estimated profit</h5>
-                    <span className="text-[13px]">Market {fmt(own.scenario.saleUnitPrice)} ¤ / unit</span>
+                    <span className="text-[13px]">Payout / batch {fmt(own.netRevenue)} ¤</span>
                   </div>
                   <Result data={data} value={estimate(id, book, s, 'buy-inputs', r)} />
                   <Result data={data} value={own} />

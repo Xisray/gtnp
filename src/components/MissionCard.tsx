@@ -3,7 +3,7 @@ import { meetsLevel } from '../paths'
 import { formatDuration } from '../duration'
 import type { Mission, MissionDrop } from '../models/crew'
 import type { Context } from './Acquisition'
-import { estimate, expected } from '../profit'
+import { estimate, expected, unitSale } from '../profit'
 import { color, fmt } from '../columns'
 import { Button } from './Button'
 import { ItemIcon, ItemTooltip } from './MaterialTree'
@@ -78,6 +78,7 @@ export function MissionCard({
   const others = normal.filter((d) => d.itemId !== item.id)
   const critical = m.drops?.exceptional ?? []
   const result = book && estimate(item.id, book, settings, 'self-supply', m)
+  const payout = result?.scenario.saleUnitPrice == null ? null : unitSale(result.scenario.saleUnitPrice).payout
   const hourly = result?.profitPerHour
   const skill = data.crew.skills.find((s) => s.id === m.skillId)
   return (
@@ -165,7 +166,7 @@ export function MissionCard({
             </Tooltip>
             {book && (
               <span className="text-[13px] text-[#9bc6df]">
-                Market {fmt(result?.scenario.saleUnitPrice)} ¤ / unit
+                Payout / run {fmt(result?.netRevenue)} ¤
               </span>
             )}
           </div>
@@ -178,18 +179,18 @@ export function MissionCard({
                 </Stat>
               </div>
               <p className="text-[13px] text-[#a2cde1]">
-                {fmt(units)} × {fmt(result.scenario.saleUnitPrice)} ¤ − {fmt(m.cost)} ¤ run cost
+                {fmt(units)} × {fmt(payout)} ¤ after tax − {fmt(m.cost)} ¤ run cost
               </p>
             </>
           )}
           {drop?.dropProbability === 1 &&
             drop.minQuantity != null &&
             drop.minQuantity !== drop.maxQuantity &&
-            result?.scenario.saleUnitPrice != null &&
+            payout != null &&
             basis === 'Observed yield' && (
               <p className="text-[13px] text-[#ffce69]">
                 At minimum drop (×{fmt(drop.minQuantity)}) ·{' '}
-                {fmt(drop.minQuantity * result.scenario.saleUnitPrice - m.cost)} ¤ / run
+                {fmt(drop.minQuantity * payout - m.cost)} ¤ / run
               </p>
             )}
           {units == null && (

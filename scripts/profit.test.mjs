@@ -2,7 +2,7 @@ import { availablePaths, selectPath } from '../src/paths.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { estimate, expected } from '../src/profit.ts'
+import { estimate, expected, unitSale } from '../src/profit.ts'
 const { recipe, mission, quotes } = JSON.parse(readFileSync('docs/gtn-example.json', 'utf8'))
 const id = recipe.output.itemId
 const crystal = recipe.materials[2].itemId
@@ -18,14 +18,31 @@ function setup() {
     calculate: (r = recipe, strategy = 'buy-inputs') => estimate(id, book, settings, strategy, r),
   }
 }
+test('GTN tax uses unit prices and inclusive upper limits', () => {
+  assert.deepEqual(unitSale(68098), { tax: 6, payout: 64243 })
+  for (const [limit, tax] of [
+    [1_000_000, 6],
+    [10_000_000, 8],
+    [100_000_000, 10],
+    [500_000_000, 12],
+    [1_000_000_000, 14],
+  ]) {
+    assert.equal(unitSale(limit).tax, tax)
+    assert.equal(unitSale(limit + 1).tax, tax + 2)
+  }
+  const { book, calculate } = setup()
+  book.rows.get(id).market = 68098
+  assert.equal(calculate({ ...recipe, output: { itemId: id, quantity: 20 } }).netRevenue, 20 * 64243)
+})
+
 test('Market, loss, multi-output and supply', () => {
   const { book, calculate } = setup()
   const x = calculate()
   assert.deepEqual(
     [x.cost, x.profitPerBatch, x.profitPerUnit, x.profitPerHour],
-    [2808, -1460, -1460, -109500],
+    [2808, -1536, -1536, -115200],
   )
-  assert.equal(calculate({ ...recipe, output: { itemId: id, quantity: 3 } }).profitPerUnit, 412)
+  assert.equal(calculate({ ...recipe, output: { itemId: id, quantity: 3 } }).profitPerUnit, 336)
   book.rows.get(id).market = null
   assert.equal(calculate().profitPerBatch, null)
   book.rows.get(id).market = 0
@@ -58,7 +75,7 @@ test('Mission rewards never share revenue or cost', () => {
     [crystal, 2],
   ]) {
     const x = estimate(item, book, settings, 'self-supply', m)
-    assert.equal(x.profitPerBatch, quantity * book.rows.get(item).market - 80)
+    assert.equal(x.profitPerBatch, quantity * Math.round(book.rows.get(item).market / 1.06) - 80)
     assert.equal(x.totalTimeMs, 144000)
   }
 })
@@ -89,8 +106,8 @@ test('Normal reward ranges use the minimum until valid personal samples exist', 
     runs: values.map((quantity) => ({ outcome: 'normal', rewards: [{ itemId: crystal, quantity }] })),
   })
   const calculate = () => estimate(crystal, book, settings, 'self-supply', m)
-  assert.equal(calculate().profitPerBatch, 320)
-  assert.equal(calculate().profitPerHour, 8000)
+  assert.equal(calculate().profitPerBatch, 295)
+  assert.equal(calculate().profitPerHour, 7375)
   assert.deepEqual(expected(m, crystal, notes(0, 4, 11)), { units: 5, count: 0, basis: 'Published minimum' })
   assert.deepEqual(expected(m, crystal, notes(0, 4, 5, 6, 10, 11)), {
     units: 7,
@@ -98,7 +115,7 @@ test('Normal reward ranges use the minimum until valid personal samples exist', 
     basis: 'Observed yield',
   })
   settings.notes[m.id] = notes(6, 20)
-  assert.equal(calculate().profitPerBatch, 409)
+  assert.equal(calculate().profitPerBatch, 379)
   drop.dropProbability = 0.5
   assert.equal(expected(m, crystal).units, 2.5)
   assert.deepEqual(expected(m, crystal, notes(0, 6, 11)), { units: 3, count: 2, basis: 'Observed yield' })

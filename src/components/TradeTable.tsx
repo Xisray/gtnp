@@ -18,13 +18,13 @@ const help: Record<Key, string> = {
     'Median sale price per unit over seven days. The combined view weights server medians by sales volume.',
   median30d:
     'Median sale price per unit over thirty days. The combined view weights server medians by sales volume.',
-  buyUnit: 'Profit per unit at Market after buying all required ingredients at Lowest, before fees.',
+  buyUnit: 'Profit per unit at Market after buying all required ingredients at Lowest, after GTN tax.',
   buyHour:
-    'Profit per hour of final crafting, buying ingredients at Lowest and selling at Market before fees.',
+    'Profit per hour of final crafting, buying ingredients at Lowest and selling at Market after GTN tax.',
   ownUnit:
-    'Profit per unit at Market before fees, using the selected self-supply route and normal mission rewards.',
+    'Profit per unit at Market after GTN tax, using the selected self-supply route and normal mission rewards.',
   ownHour:
-    'Profit per hour at Market before fees, including all sequential self-supply steps for one companion.',
+    'Profit per hour at Market after GTN tax, including all sequential self-supply steps for one companion.',
   profession: 'Crew skills that produce, gather or use this item, including its GTN skill category.',
   level: 'The level shown for this item in the GTN catalog.',
   grade: 'Material grade used to match gathering and mission rewards.',

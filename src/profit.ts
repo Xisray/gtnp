@@ -131,6 +131,20 @@ export function acquisitionPlan(
   const plan = step(id, 'output' in root ? root.output.quantity : 1, new Set(), root)
   return { plan, cost, time, missing }
 }
+function taxPercent(price: number) {
+  if (price <= 1_000_000) return 6
+  if (price <= 10_000_000) return 8
+  if (price <= 100_000_000) return 10
+  if (price <= 500_000_000) return 12
+  if (price <= 1_000_000_000) return 14
+  return 16
+}
+
+export function unitSale(price: number) {
+  const tax = taxPercent(price)
+  return { tax, payout: Math.round((price * 100) / (100 + tax)) }
+}
+
 export function estimate(
   id: string,
   book: Book,
@@ -141,11 +155,11 @@ export function estimate(
   const { plan, cost, time, missing } = acquisitionPlan(id, book, settings, strategy, root)
   const price = book.rows.get(id)?.market ?? null
   if (price == null) missing.push({ itemId: id, field: 'price', reason: 'No Market price' })
-  const gross =
-    price == null || (plan.source.type === 'mission' && plan.source.expectedUnitsPerRun == null)
+  const payout = price == null ? null : unitSale(price).payout
+  const netRevenue =
+    payout == null || (plan.source.type === 'mission' && plan.source.expectedUnitsPerRun == null)
       ? null
-      : price * plan.quantity
-  const netRevenue = gross
+      : payout * plan.quantity
   const batch = netRevenue != null && cost != null ? netRevenue - cost : null
   return {
     scenario: {
