@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { suggestedPrice } from '../src/useItemCatalog.ts'
 import { unitSale } from '../src/profit.ts'
-import { fromUnitDraft, income, incomeView, mergeEntries, netTotal, parseEntries, revise, sell, toUnitDraft, unitAmounts, validateBatch } from '../src/income.ts'
+import { expenses, profit, fromUnitDraft, income, incomeView, mergeEntries, netTotal, parseEntries, revise, sell, toUnitDraft, unitAmounts, validateBatch } from '../src/income.ts'
 
 const listed = { id: '1', item: 'Crystal', server: 'Star Forge', price: 250, quantity: 3, status: 'listed' }
 const sold = { id: '2', item: 'Metal', server: 'Darth Malgus', price: 125, quantity: 5, status: 'sold' }
@@ -158,4 +159,59 @@ test('One invalid row rejects the entire batch and identifies its position', () 
 test('Malformed storage cannot silently replace the ledger with an empty list', () => {
   for (const raw of ['{', '{}', '[null]', JSON.stringify([listed, {}])])
     assert.throws(() => parseEntries(raw))
+})
+
+test('Suggested prices use Lowest then Market on the selected server and leave missing prices blank', () => {
+  const names = new Map([['crystal', [{ id: '1' }]]])
+  const markets = new Map([['A', new Map([['1', { lowest: 35, market: 30 }]])],
+    ['B', new Map([['1', { lowest: null, market: 28 }]])]])
+  const catalog = { names, markets }
+  assert.equal(suggestedPrice(catalog, ' Crystal ', 'A'), 35)
+  assert.equal(suggestedPrice(catalog, 'Crystal', 'B'), 28)
+  assert.equal(suggestedPrice(catalog, 'Crystal', 'C'), 0)
+  assert.equal(suggestedPrice(catalog, 'Metal', 'A'), 0)
+})
+
+const craft = { ...listed, id: 'craft', price: 68098, quantity: 23, purchases: [
+  { item: 'Ore', quantity: 30, total: 15 * 30000 + 15 * 35000 },
+] }
+
+test('Each purchase total is deducted once after tax, with separate costs per batch', () => {
+  const other = { ...craft, id: '4', purchases: [...craft.purchases, { item: 'Flux', quantity: 3, total: 600000 }] }
+  const rows = parseEntries(JSON.stringify(validateBatch([craft, other, listed])))
+  assert.deepEqual(rows, [craft, other, listed])
+  assert.equal(expenses(craft), 975000)
+  assert.equal(profit(craft), 502589)
+  assert.equal(profit(other), -97411)
+  assert.equal(incomeView(rows, null, '').potential, 502589 - 97411 + 708)
+  const sale = sell(craft, 23)[0]
+  assert.equal(incomeView([sale, other], null, '', 'sold').net, 502589)
+})
+
+test('Partial sales keep purchase details and allocate all credits even after repeated reloads', () => {
+  let remaining = { ...craft, basis: 'net', price: 1477589 }
+  const sales = []
+  for (const n of [1, 5, 3, 10, 4]) {
+    const [sale, rest] = parseEntries(JSON.stringify(sell(remaining, n)))
+    assert.equal(expenses(sale), expenses(remaining, n))
+    assert.deepEqual(sale.purchases, craft.purchases)
+    sales.push(sale)
+    remaining = rest
+  }
+  assert.equal(remaining, undefined)
+  assert.equal(sales.reduce((sum, row) => sum + expenses(row), 0), 975000)
+  assert.equal(incomeView(sales, null, '').net, 502589)
+})
+
+test('Invalid purchases and invalid batch shares fail validation and storage import', () => {
+  const [line] = craft.purchases
+  for (const patch of [
+    { purchases: {} }, { purchases: [null] }, { purchases: [{ ...line, item: '  ' }] },
+    { purchases: [{ ...line, quantity: 0 }] }, { purchases: [{ ...line, total: -1 }] },
+    { purchases: [{ ...line, total: 0.1 }] }, { batch: { start: 1, size: 23 } },
+  ]) {
+    const row = { ...craft, ...patch }
+    assert.throws(() => validateBatch([row]), /Row 1/)
+    assert.throws(() => parseEntries(JSON.stringify([row])))
+  }
 })

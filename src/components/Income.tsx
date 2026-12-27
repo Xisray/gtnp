@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { fmt } from '../columns'
 import type { Data } from '../data'
-import { fromUnitDraft, income, incomeView, netTotal, revise, sell, toUnitDraft, unitAmounts, validateBatch, type Entry } from '../income'
+import { expenses, fromUnitDraft, incomeView, netTotal, profit, revise, sell, toUnitDraft, unitAmounts, validateBatch, type Entry, type Purchase } from '../income'
 import { saveIncome, useIncome } from '../incomeStorage'
 import { Checkbox } from './Checkbox'
 import { Button } from './Button'
@@ -9,7 +9,7 @@ import { Choice } from './Choice'
 import { Input } from './Input'
 import { ItemFilter } from './ItemCombobox'
 import { IncomeItemField } from './IncomeItemField'
-import { useItemCatalog, findItem, itemKey, suggestedPrice } from '../useItemCatalog'
+import { useItemCatalog, findItem, itemKey, suggestedPrice, type Catalog } from '../useItemCatalog'
 import { ItemIcon } from './MaterialTree'
 import { Modal } from './Modal'
 import { ScrollArea } from './ScrollArea'
@@ -23,10 +23,51 @@ function newRow(server = '', item = ''): Entry {
   return { id: crypto.randomUUID(), item, server, price: 0, quantity: 1, status: 'listed' }
 }
 
+function Purchases({ row, catalog, change }: {
+  row: Entry
+  catalog: Catalog
+  change: (patch: Partial<Entry>) => void
+}) {
+  const purchases = row.purchases ?? []
+  function edit(index: number, patch: Partial<Purchase>) {
+    change({ purchases: purchases.with(index, { ...purchases[index], ...patch }) })
+  }
+  return (
+    <div className="space-y-2 border-t border-[#164d6e] pt-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm text-[#7cc8e8]">Purchases · {fmt(expenses(row))} ¤</span>
+        <Button className="text-xs" onClick={() =>
+          change({ purchases: [...purchases, { item: '', quantity: 1, total: 0 }] })}>+ Add purchase</Button>
+      </div>
+      {row.batch && <p className="text-xs text-[#ffcf70]">
+        Enter purchases for the original batch of {fmt(row.batch.size)} units.
+        This entry uses {fmt(row.quantity)} of them. Changes apply only to this entry.
+      </p>}
+      {purchases.map((purchase, i) => (
+        <div key={i} className="grid grid-cols-[1fr_1.5fr_auto] items-end gap-2 sm:grid-cols-[minmax(0,1fr)_5rem_9rem_auto]">
+          <div className="min-w-0 max-sm:col-span-full">
+            <IncomeItemField catalog={catalog} server={row.server} value={purchase.item} change={item => edit(i, { item })} />
+          </div>
+          <Input label="Quantity" type="number" min={1} required value={purchase.quantity || ''}
+            onChange={v => edit(i, { quantity: +v })} />
+          <Input label="Total spent ¤" type="number" min={1} required value={purchase.total || ''}
+            onChange={v => edit(i, { total: +v })} />
+          <Button aria-label={`Remove purchase ${i + 1}`} onClick={() => change(purchases.length === 1
+            ? { purchases: undefined, batch: undefined } : { purchases: purchases.toSpliced(i, 1) })}>×</Button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function ProfitAmount({ value }: { value: number }) {
+  return <strong className={value < 0 ? 'text-rose-300' : 'text-[#92ffc3]'}>{fmt(value)} ¤</strong>
+}
+
 export function IncomeDialog({ data, server, action, close }: Props & { action: Action; close: () => void }) {
   const catalog = useItemCatalog(data)
   const original = action.type === 'add' ? undefined : action.entry
-  const [drafts, setRows] = useState(() => [action.type === 'add' ? newRow(server, action.item) : toUnitDraft(action.entry)])
+  const [drafts, setDrafts] = useState(() => [action.type === 'add' ? newRow(server, action.item) : toUnitDraft(action.entry)])
   // Both price inputs set a basis when edited. Keep that override until the item changes.
   const rows = drafts.map(row => action.type === 'add' && !row.basis
     ? { ...row, price: suggestedPrice(catalog, row.item, row.server) } : row)
@@ -38,7 +79,7 @@ export function IncomeDialog({ data, server, action, close }: Props & { action: 
   const servers = Array.from(names, name => ({ label: name, value: name }))
   const selling = action.type === 'sell'
   function update(id: string, patch: Partial<Entry>) {
-    setRows(current => current.map(row => row.id === id ? { ...row, ...patch } : row))
+    setDrafts(current => current.map(row => row.id === id ? { ...row, ...patch } : row))
     setError('')
   }
 
@@ -69,6 +110,9 @@ export function IncomeDialog({ data, server, action, close }: Props & { action: 
             <p className="text-[#92ffc3]">
               {fmt(netTotal(action.entry, rows[0].quantity))} ¤ after {unitAmounts(action.entry).tax}% GTN tax
             </p>
+            {!!action.entry.purchases?.length && <p>
+              Purchases {fmt(expenses(action.entry, rows[0].quantity))} ¤ · Profit <ProfitAmount value={profit(action.entry, rows[0].quantity)} />
+            </p>}
           </>
         ) : (
           <>
@@ -97,21 +141,22 @@ export function IncomeDialog({ data, server, action, close }: Props & { action: 
                     <Input label="Net per unit ¤" type="number" required min={Number.isInteger(payout) ? 1 : 0}
                       step={Number.isInteger(payout) ? 1 : 'any'} value={Number(payout.toFixed(2)) || ''}
                       onChange={v => update(row.id, { basis: 'net', price: +v })} />
-                    <Input label="Quantity" type="number" required min={1} value={row.quantity || ''}
+                    <Input label="Quantity" type="number" required min={1} max={row.batch && row.batch.size - row.batch.start} value={row.quantity || ''}
                       onChange={v => update(row.id, { quantity: +v })} />
                     <Checkbox label="Sold" checked={row.status === 'sold'}
                       onChange={sold => update(row.id, { status: sold ? 'sold' : 'listed' })} />
                   </div>
+                  <Purchases row={row} catalog={catalog} change={patch => update(row.id, patch)} />
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#164d6e] pt-2 text-xs tabular-nums">
                     <span className="text-[#7cc8e8]">
                       GTN fee per unit {price > 0 && `(${tax}%)`} · {fromNet && price > 0 && '≈ '}{fmt(fee)} ¤
                     </span>
                     <span className="flex items-center gap-2 text-[#b2eaff]">
-                      {row.status === 'sold' ? 'Total income' : 'Potential income'}
-                      <strong className="text-base text-[#92ffc3]">{fmt(netTotal(fromUnitDraft(row)))} ¤</strong>
+                      {row.status === 'sold' ? 'Profit' : 'Potential profit'}
+                      <span className="text-base"><ProfitAmount value={profit(fromUnitDraft(row))} /></span>
                     </span>
                   </div>
-                  {rows.length > 1 && <Button className="text-xs" onClick={() => setRows(drafts.filter(r => r.id !== row.id))}>Remove</Button>}
+                  {rows.length > 1 && <Button className="text-xs" onClick={() => setDrafts(drafts.filter(r => r.id !== row.id))}>Remove</Button>}
                 </fieldset>
               )
             })}
@@ -119,7 +164,7 @@ export function IncomeDialog({ data, server, action, close }: Props & { action: 
         )}
         {error && <p role="alert" className="text-amber-300">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2">
-          {action.type === 'add' && <Button className="mr-auto" onClick={() => setRows([...drafts, newRow(rows.at(-1)?.server)])}>+ Add row</Button>}
+          {action.type === 'add' && <Button className="mr-auto" onClick={() => setDrafts([...drafts, newRow(rows.at(-1)?.server)])}>+ Add row</Button>}
           <Button onClick={close}>Cancel</Button>
           <Button type="submit" disabled={saving} className={action.type === 'delete' ? 'text-rose-300!' : primary}>
             {action.type === 'delete' ? 'Delete' : selling ? 'Confirm sale' : rows.length > 1 ? `Save ${fmt(rows.length)} entries` : 'Save entry'}
@@ -163,20 +208,22 @@ export function Income(props: Props) {
   for (const entry of entries) servers.add(entry.server)
   if (server) servers.add(server)
   const { rows, net, listed, potential } = incomeView(entries, server, search, status)
+  const spent = rows.reduce((sum, row) => row.status === 'sold' ? sum + expenses(row) : sum, 0)
   return (
     <ScrollArea axis="vertical" className="min-h-0 flex-1">
       <section className="mx-auto max-w-7xl py-3 pr-2">
         <div className="mb-4 flex flex-wrap items-center gap-x-8 gap-y-3 rounded border border-[#25799a] bg-[linear-gradient(115deg,#07344a,#00121d_75%)] p-4 shadow-[inset_0_1px_4px_#38cce840]">
           <div>
-            <h2 className="font-sans text-xs tracking-widest text-[#7cc8e8] uppercase">Net income</h2>
-            <strong className="text-2xl text-[#92ffc3] tabular-nums">{fmt(net)} ¤</strong>
+            <h2 className="font-sans text-xs tracking-widest text-[#7cc8e8] uppercase">Net profit</h2>
+            <span className="text-2xl tabular-nums"><ProfitAmount value={net} /></span>
+            {spent > 0 && <p className="text-xs text-[#93b5cd]">Net income {fmt(net + spent)} ¤ · Purchases {fmt(spent)} ¤</p>}
           </div>
           <div>
             <p className="text-xs tracking-widest text-[#7cc8e8] uppercase">Units listed</p>
             <strong className="text-2xl text-[#f4fbff] tabular-nums">{fmt(listed)}</strong>
           </div>
           <div>
-            <p className="text-xs tracking-widest text-[#7cc8e8] uppercase">Potential income</p>
+            <p className="text-xs tracking-widest text-[#7cc8e8] uppercase">Potential profit</p>
             <strong className="text-2xl text-[#ffcf70] tabular-nums">{fmt(potential)} ¤</strong>
           </div>
           <Button className={primary + ' sm:ml-auto'} onClick={() => setAction({ type: 'add' })}>+ Add entries</Button>
@@ -209,8 +256,11 @@ export function Income(props: Props) {
               <span className={entry.status === 'listed' ? 'text-[#ffbb29]' : 'text-[#92ffc3]'}>{entry.status === 'listed' ? 'Listed' : 'Sold'}</span>
               <div><p className="text-xs text-[#7cc8e8]">Quantity</p>{fmt(entry.quantity)}</div>
               <UnitPrices entry={entry} />
-              <div className="text-[#92ffc3]"><p className="text-xs text-[#7cc8e8]">Net income</p>
-                {entry.status === 'listed' ? '—' : fmt(income(entry)) + ' ¤'}</div>
+              <div>
+                <p className="text-xs text-[#7cc8e8]">{entry.status === 'sold' ? 'Profit' : 'Potential profit'}</p>
+                <ProfitAmount value={profit(entry)} />
+                {!!entry.purchases?.length && <p className="text-xs text-[#93b5cd]">Cost {fmt(expenses(entry))} ¤</p>}
+              </div>
               <div className="flex flex-wrap justify-end gap-1.5 max-xl:col-span-full">
                 {entry.status === 'listed' && <Button className={primary} onClick={() => setAction({ type: 'sell', entry })}>Mark sold</Button>}
                 <Button onClick={() => setAction({ type: 'edit', entry })}>Edit</Button>
