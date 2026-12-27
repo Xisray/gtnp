@@ -3,71 +3,92 @@ import { formatDuration, parseDuration } from '../duration'
 import { expected, validReward } from '../profit'
 import { color, fmt } from '../columns'
 import { useState } from 'react'
-import { Choice } from './Choice'
+import { ItemCombobox } from './ItemCombobox'
+import { itemKey, useItemCatalog, type Catalog } from '../useItemCatalog'
+import type { Product } from '../data'
 import { Button } from './Button'
 import { Input } from './Input'
 import { Modal } from './Modal'
 import type { Mission, MissionRun } from '../models/crew'
 import type { Context } from './Acquisition'
 
+type Reward = { itemId: string; value: string; search?: string }
+
 function RewardItem({
-  data,
-  itemId,
-  change,
-  published,
+  item, names, row, update, published,
 }: {
-  data: Context['data']
-  itemId: string
-  change: (id: string) => void
+  item?: Product
+  names: Catalog['names']
+  row: Reward
+  update: (patch: Partial<Reward>) => void
   published?: string
 }) {
-  const [search, setSearch] = useState('')
-  const options = []
-  const query = search.trim().toLowerCase()
-  if (itemId) options.push({ value: itemId, label: data.products.get(itemId)?.name ?? 'Unknown item' })
-  if (query)
-    for (const p of data.products.values()) {
-      if (p.id !== itemId && p.name?.toLowerCase().includes(query)) {
-        options.push({ value: p.id, label: p.name + ' · ' + p.category + ' · Level ' + (p.level ?? '—') })
-        if (options.length >= 30) break
-      }
-    }
-  const item = data.products.get(itemId)
-  return itemId ? (
+  if (row.search === undefined) return (
     <div className="flex min-w-0 items-center gap-2">
       <ItemIcon item={item} compact />
       <div className="min-w-0">
         <strong className="block leading-tight" style={{ color: color(item?.quality ?? null) }}>
-          {options[0].label}
+          {item?.name ?? 'Unknown item'}
         </strong>
         {published && <span className="block text-[13px] text-[#9bc6df]">{published}</span>}
         <button
           type="button"
           className="text-[13px] text-[#6cdafa] hover:underline"
-          onClick={() => change('')}
+          onClick={() => update({ itemId: '', search: '', value: '' })}
         >
           Change item
         </button>
       </div>
     </div>
-  ) : (
-    <div className="grid min-w-0 gap-2 sm:grid-cols-2">
-      <Input label="Search rewards" value={search} onChange={setSearch} />
-      <Choice
+  )
+
+  const query = itemKey(row.search)
+  const exact = names.get(query)
+  function suggestions() {
+    const matches = [...(exact ?? [])]
+    for (const [name, products] of names) {
+      if (matches.length >= 30) break
+      if (name !== query && name.includes(query)) matches.push(...products)
+    }
+    return matches
+  }
+
+  return (
+    <div className="group/reward min-w-0">
+      <ItemCombobox
         label="Reward"
-        placeholder={query && !options.length ? 'No matches' : 'Choose an item'}
-        options={options}
-        value={null}
-        onChange={(v) => {
-          if (v) change(v)
+        value={row.search}
+        emptyMessage="No matching items"
+        suggestions={suggestions}
+        change={(search, selected) => {
+          const group = names.get(itemKey(search))
+          const match = selected ?? (group?.length === 1 ? group[0] : undefined)
+          update({ itemId: match?.id ?? '', search: selected ? undefined : search })
         }}
+        renderOption={(product, props) => (
+          <div key={product.id} {...props}>
+            <ItemIcon compact="small" item={product} />
+            <div className="min-w-0">
+              <strong className="block" style={{ color: color(product.quality) }}>{product.name}</strong>
+              <span className="text-xs text-[#93b5cd]">
+                {product.category} · Level {product.level ?? '—'}
+              </span>
+            </div>
+          </div>
+        )}
       />
+      {exact && exact.length > 1 && <p className="text-[#ffce69]">Choose a matching item from the list.</p>}
+      {!exact && (query || row.value !== '') && (
+        <p className="text-red-300 group-focus-within/reward:hidden">Choose a reward or enter its full name.</p>
+      )}
     </div>
   )
 }
-type Draft = { id: string; outcome: MissionRun['outcome']; rewards: { itemId: string; value: string }[] }
+
+type Draft = { id: string; outcome: MissionRun['outcome']; rewards: Reward[] }
 export function RewardEditor({ ctx, m, close }: { ctx: Context; m: Mission; close: () => void }) {
   const { settings, item, save, data } = ctx
+  const { names } = useItemCatalog(data)
   const note = settings.notes[m.id]
   const [duration, setDuration] = useState(note?.timeMs ? formatDuration(note.timeMs) : '')
   const [error, setError] = useState('')
@@ -109,7 +130,11 @@ export function RewardEditor({ ctx, m, close }: { ctx: Context; m: Mission; clos
         .map((x) => ({ itemId: x.itemId, quantity: Number(x.value) })),
     })),
   })
+  const invalidReward = runs.some(run => run.rewards.some(row =>
+    (row.search?.trim() || row.value !== '') && !data.products.has(row.itemId)
+  ))
   function submit() {
+    if (invalidReward) return
     const result: MissionRun[] = []
     const timeMs = parseDuration(duration)
     if (duration.trim() && timeMs == null)
@@ -187,13 +212,14 @@ export function RewardEditor({ ctx, m, close }: { ctx: Context; m: Mission; clos
                 }
                 return (
                   <div
-                    key={row.itemId + j}
+                    key={j}
                     className="grid items-center gap-3 border-b border-[#16364c] p-3 grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_8rem_auto]"
                   >
                     <RewardItem
-                      data={data}
-                      itemId={row.itemId}
-                      change={(itemId) => update({ itemId, value: '' })}
+                      names={names}
+                      item={data.products.get(row.itemId)}
+                      row={row}
+                      update={update}
                       published={
                         d
                           ? 'Published · ×' + (d.amount ?? '—') + ' · ' + (d.percent ?? '—') + ' chance'
@@ -238,7 +264,7 @@ export function RewardEditor({ ctx, m, close }: { ctx: Context; m: Mission; clos
                 <button
                   type="button"
                   className="px-3 py-2 text-[#6cdafa] hover:underline"
-                  onClick={() => change({ rewards: [...r.rewards, { itemId: '', value: '' }] })}
+                  onClick={() => change({ rewards: [...r.rewards, { itemId: '', value: '', search: '' }] })}
                 >
                   + Search other rewards
                 </button>
@@ -270,7 +296,7 @@ export function RewardEditor({ ctx, m, close }: { ctx: Context; m: Mission; clos
           <span className="text-[13px] text-[#9bc6df]">This browser only · Patch {settings.patch}</span>
           <div className="flex flex-wrap gap-2">
             <Button onClick={close}>Cancel</Button>
-            <Button className="border-cyan-400 bg-[#0b4059] font-bold" onClick={submit}>
+            <Button className="border-cyan-400 bg-[#0b4059] font-bold" disabled={invalidReward} onClick={submit}>
               Save observations
             </Button>
           </div>

@@ -8,7 +8,9 @@ import { ScrollArea } from './ScrollArea'
 
 type Props = {
   value: string
-  change: (name: string) => void
+  change: (name: string, selected?: Product) => void
+  label?: string
+  emptyMessage?: string
   suggestions: () => Product[]
   filter?: boolean
   renderOption: (item: Product, props: {
@@ -20,7 +22,7 @@ type Props = {
   }) => React.ReactNode
 }
 
-export function ItemCombobox({ value, change, suggestions, filter, renderOption }: Props) {
+export function ItemCombobox({ value, change, suggestions, filter, label, emptyMessage, renderOption }: Props) {
   const id = useId()
   const anchor = '--item-' + id.replace(/[^a-zA-Z0-9_-]/g, '')
   const list = useRef<HTMLDivElement>(null)
@@ -46,14 +48,14 @@ export function ItemCombobox({ value, change, suggestions, filter, renderOption 
   }
 
   function select(item: Product) {
-    change(item.name!)
+    change(item.name!, item)
     close()
   }
 
   return (
     <div className={filter ? 'relative w-80 max-sm:w-[calc(100%-8.5rem)]' : 'relative min-w-0'} style={{ anchorName: anchor }}>
       <Input
-        label={filter ? 'Filter' : 'Item'} placeholder={filter ? 'Search items' : 'Item name'}
+        label={label ?? (filter ? 'Filter' : 'Item')} placeholder={filter ? 'Search items' : 'Item name'}
         autoComplete="off" required={!filter} clearable={filter}
         role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={id}
         aria-activedescendant={matches[active] ? id + '-' + active : undefined}
@@ -102,7 +104,7 @@ export function ItemCombobox({ value, change, suggestions, filter, renderOption 
             onClick: () => select(item),
             className: 'flex w-full cursor-pointer items-center gap-2 rounded border border-transparent p-1 text-left hover:border-[#2688ad] hover:bg-[#07344a] aria-selected:border-[#51d69c] aria-selected:bg-[#082f28]',
           }))}
-          {open && !matches.length && <p className="p-2 text-[#93b5cd]">{filter ? 'No matching items' : 'No matches. You can use the typed name.'}</p>}
+          {open && !matches.length && <p className="p-2 text-[#93b5cd]">{emptyMessage ?? (filter ? 'No matching items' : 'No matches. You can use the typed name.')}</p>}
         </ScrollArea>
       </div>
     </div>
