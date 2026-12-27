@@ -8,6 +8,7 @@ import { Checkbox } from './components/Checkbox'
 import { Choice } from './components/Choice'
 import { Input } from './components/Input'
 import { Header } from './components/Header'
+import { DataTransfer } from './components/DataTransfer'
 import { Logo } from './components/Logo'
 import { ColumnPicker } from './components/ColumnPicker'
 import { Presets } from './components/Presets'
@@ -200,6 +201,7 @@ function Market({ data }: { data: Data }) {
           {path ? 'Income' : 'Market'}
         </a>
       ))}
+      <DataTransfer />
     </nav>
   )
   const market = !income && (
