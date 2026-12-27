@@ -1,4 +1,3 @@
-import { Checkbox } from './Checkbox'
 import { ProfessionLevels } from './ProfessionLevels'
 import type { Levels } from '../paths'
 import { Fragment, useState } from 'react'
@@ -104,7 +103,7 @@ export function MarketFilters({
         className="w-52 max-sm:w-[calc(50%-4px)]"
         options={[
           { value: 'related', label: 'Any relation' },
-          { value: 'acquired', label: 'Crafted / gathered by' },
+          { value: 'acquired', label: 'Obtained by' },
           { value: 'used', label: 'Used in recipes' },
         ]}
         value={value.role === 'related' ? null : value.role}
@@ -114,8 +113,6 @@ export function MarketFilters({
         Levels{Object.keys(levels).length > 0 && ' (' + Object.keys(levels).length + ')'}
       </Button>
       {editing && <ProfessionLevels skills={skills} levels={levels} saveLevels={saveLevels} close={() => setEditing(false)} />}
-      <Checkbox label="Obtainable at my levels" checked={value.obtainable}
-        onChange={(checked) => update({ obtainable: checked ? '1' : null })} />
       <Button onClick={() => setExpanded(true)}>
         More filters{value.count ? ' (' + value.count + ')' : ''}
       </Button>

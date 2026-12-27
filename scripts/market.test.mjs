@@ -229,7 +229,10 @@ test('Profession roles distinguish use from acquisition and check the selected s
   const skills = ['artifice', 'treasure-hunting', 'archaeology']
   const index = {
     outputs: new Map([['1', [{ skillId: 'artifice', skillLevel: 350 }]]]),
-    inputs: new Map([['1', [{ skillId: 'artifice' }]]]),
+    inputs: new Map([['1', [
+      { skillId: 'artifice', skillLevel: 200 },
+      { skillId: 'artifice', skillLevel: 1, deprecated: true },
+    ]]]),
     drops: new Map([['1', [{ skillId: 'treasure-hunting', skillLevel: 80 }]]]),
     gathering: new Map([['1', [{ skillId: 'archaeology', requiredRank: 100 }]]]),
   }
@@ -237,11 +240,26 @@ test('Profession roles distinguish use from acquisition and check the selected s
     professions({ id: '1' }, index, skills.map((id) => ({ id, name: id })), levels),
   )
   const low = { artifice: 349, 'treasure-hunting': 79, archaeology: 99 }
-  assert.ok(!check('?obtainable=1', low))
-  assert.ok(check('?obtainable=1', { ...low, archaeology: 100 }))
+  assert.ok(!check('?skills=archaeology,treasure-hunting', low))
+  assert.ok(check('?skills=archaeology', { ...low, archaeology: 100 }))
+  assert.ok(check('?skills=artifice', low))
+  assert.ok(!check('?skills=artifice', { artifice: 0 }))
+  assert.ok(!check('?role=used&skills=artifice', { artifice: 199 }))
+  assert.ok(check('?role=used&skills=artifice', { ...low, artifice: 200 }))
   assert.ok(check('?role=used&skills=artifice', low))
   assert.ok(!check('?role=used&skills=treasure-hunting'))
-  assert.ok(!check('?obtainable=1&role=acquired&skills=artifice', { artifice: 0 }))
-  assert.ok(check('?obtainable=1&role=acquired&skills=artifice,treasure-hunting', { artifice: 0 }))
-  assert.ok(check('?obtainable=1&role=acquired&skills=artifice', { ...low, artifice: 350 }))
+  assert.ok(!check('?role=acquired&skills=artifice', low))
+  assert.ok(check('?role=acquired&skills=artifice,treasure-hunting', { artifice: 0 }))
+  assert.ok(check('?role=acquired&skills=artifice', { ...low, artifice: 350 }))
+})
+
+test('Category labels alone do not match and roles without selected skills leave the market unfiltered', () => {
+  const index = { outputs: new Map(), inputs: new Map(), drops: new Map() }
+  const row = professions({ id: '1', skillId: 'a', sub: 'B' }, index, [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }])
+  assert.equal(row.profession, 'A, B')
+  for (const role of ['used', 'acquired', 'related']) {
+    const query = '?role=' + role + '&obtainable=1'
+    assert.ok(filters(query, true, ['a', 'b']).matches(row))
+    assert.ok(!filters(query + '&skills=a,b', true, ['a', 'b']).matches(row))
+  }
 })

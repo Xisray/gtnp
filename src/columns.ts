@@ -10,7 +10,6 @@ export type TradeItem = Market &
     related: string[]
     acquired: string[]
     used: string[]
-    available: string[]
     name: string
     category: string
     vendor: number | null

@@ -38,7 +38,15 @@ export function ProfessionLevels({ skills, levels, saveLevels, close }: {
       </div>
       {invalid && <p role="alert" className="mt-2 text-red-300">Use whole levels from 0 to {maxLevel}.</p>}
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button className="mr-auto" onClick={() => setDraft({})}>Reset to max</Button>
+        <Button onClick={() => setDraft({})}>Reset to max</Button>
+        <Button className="mr-auto" disabled={skills.every(({ id }) => draft[id] != null)}
+          onClick={() => {
+            const next = { ...draft }
+            for (const { id } of skills) next[id] ??= 0
+            setDraft(next)
+          }}>
+          Set blanks to 0
+        </Button>
         <Button onClick={close}>Cancel</Button>
         <Button disabled={invalid} onClick={() => { saveLevels(draft); close() }}>Save levels</Button>
       </div>
