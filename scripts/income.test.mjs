@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { indexMaterials, itemKey, purchaseCatalog, suggestedPrice } from '../src/useItemCatalog.ts'
+import { planPurchases } from '../src/purchasePlan.ts'
 import { unitSale } from '../src/profit.ts'
 import { expenses, profit, fromUnitDraft, income, incomeView, mergeEntries, netTotal, parseEntries, revise, sell, toUnitDraft, unitAmounts, validateBatch } from '../src/income.ts'
 
@@ -236,4 +237,55 @@ test('Purchases follow active recipes through intermediate crafts, shared inputs
   assert.equal(options('Unknown').size, 0)
   assert.equal(options('').size, 0)
   assert.equal(catalog.names.size, 7)
+})
+
+function totalCost({ purchases }) {
+  return purchases.reduce((sum, p) => sum + p.total, 0)
+}
+
+function plan(quantity, recipes, offers) {
+  const products = new Map()
+  const inputs = indexMaterials(recipes.map(([id, count, materials]) => ({
+    output: { itemId: id, quantity: count },
+    materials: Object.entries(materials).map(([itemId, quantity]) => {
+      products.set(itemId, { name: itemId })
+      return { itemId, quantity }
+    }),
+  })))
+  const market = new Map(Object.entries(offers).map(([id, [lowest, units = 1000]]) => [id, { lowest, units }]))
+  return planPurchases('A', quantity, inputs, products, market)
+}
+
+test('Autofill crafts the root and buys cheaper nested materials, or buys the component when cheaper', () => {
+  const recipes = [['A', 1, { B: 1, C: 1 }], ['B', 1, { D: 1, E: 1 }]]
+  const offers = { A: [1], B: [1000], C: [300], D: [200], E: [500] }
+  const result = plan(23, recipes, offers)
+  assert.deepEqual(result.missing, [])
+  assert.deepEqual(result.purchases.map(p => p.item).sort(), ['C', 'D', 'E'])
+  assert.equal(totalCost(result), 23000)
+  assert.equal(totalCost(plan(23, recipes, { ...offers, B: [400] })), 16100)
+})
+
+test('Autofill rounds whole runs, shares intermediate output and reports only unavailable raw units', () => {
+  const recipes = [['A', 3, { B: 1, C: 1 }], ['B', 1, { D: 1 }], ['C', 1, { D: 1 }], ['D', 4, { E: 3 }]]
+  assert.deepEqual(plan(7, recipes, { E: [50, 5] }), {
+    purchases: [{ item: 'E', quantity: 5, total: 250 }],
+    missing: [{ item: 'E', quantity: 1 }],
+  })
+  assert.deepEqual(plan(7, recipes, {}).missing, [{ item: 'E', quantity: 6 }])
+})
+
+test('Autofill allocates shared stock where it saves most and buys the remaining component', () => {
+  const recipes = [['A', 1, { B: 1, C: 1 }], ['B', 1, { D: 1 }], ['C', 1, { D: 1 }]]
+  const result = plan(3, recipes, { B: [50], C: [100], D: [10, 4] })
+  assert.deepEqual(result.missing, [])
+  assert.equal(totalCost(result), 140)
+  assert.equal(result.purchases.find(p => p.item === 'B').quantity, 2)
+})
+
+test('Autofill mixes recipes with limited stock and prefers a complete plan to a cheaper shortage', () => {
+  const recipes = [['A', 1, { B: 2 }], ['A', 1, { C: 1 }]]
+  const result = plan(3, recipes, { B: [2, 5], C: [30, 2] })
+  assert.deepEqual(result.missing, [])
+  assert.equal(totalCost(result), 38)
 })

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { fmt } from '../columns'
 import type { Data } from '../data'
 import { expenses, fromUnitDraft, incomeView, netTotal, profit, revise, sell, toUnitDraft, unitAmounts, validateBatch, type Entry, type Purchase } from '../income'
+import { planPurchases } from '../purchasePlan'
 import { saveIncome, useIncome } from '../incomeStorage'
 import { Checkbox } from './Checkbox'
 import { Button } from './Button'
@@ -23,23 +24,51 @@ function newRow(server = '', item = ''): Entry {
   return { id: crypto.randomUUID(), item, server, price: 0, quantity: 1, status: 'listed' }
 }
 
-function Purchases({ row, catalog, change }: {
+function Purchases({ row, catalog, change, plan }: {
+  plan: () => ReturnType<typeof planPurchases>
   row: Entry
   catalog: Catalog
   change: (patch: Partial<Entry>) => void
 }) {
+  const [notice, setNotice] = useState('')
+  const [prices, setPrices] = useState(new Map<string, number>())
   const purchases = row.purchases ?? []
   if (!catalog.names.size && !purchases.length) return null
+  function fill() {
+    try {
+      const result = plan()
+      setNotice([
+        result.approximate && 'Used available components first. Lowest total cost could not be verified.',
+        result.missing.length > 0 && 'Short at autofill: ' + result.missing.map(m => fmt(m.quantity) + ' × ' + m.item).join(', '),
+      ].filter(Boolean).join(' '))
+      if (!result.purchases.length) return
+      setPrices(new Map(result.purchases.map(p => [p.item, p.total / p.quantity])))
+      change({ purchases: result.purchases })
+    } catch (reason) {
+      setNotice(reason instanceof Error ? reason.message : 'Unable to calculate purchases.')
+    }
+  }
   function edit(index: number, patch: Partial<Purchase>) {
-    change({ purchases: purchases.with(index, { ...purchases[index], ...patch }) })
+    const current = purchases[index]
+    const price = prices.get(current.item)
+    const next = { ...current, ...patch }
+    if (patch.quantity !== undefined && price && current.total === current.quantity * price)
+      next.total = next.quantity * price
+    change({ purchases: purchases.with(index, next) })
   }
   return (
     <div className="space-y-2 border-t border-[#164d6e] pt-2">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-sm text-[#7cc8e8]">Purchases · {fmt(expenses(row))} ¤</span>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="mr-auto text-sm text-[#7cc8e8]">Purchases · {fmt(expenses(row))} ¤</span>
+        {catalog.names.size > 0 && <Button className="text-xs" onClick={fill}
+          disabled={!row.server || !Number.isSafeInteger(row.quantity) || row.quantity < 1}
+          title="Calculate quantities and estimated totals at Lowest on the selected server">
+          {purchases.length ? 'Replace with autofill' : 'Autofill'}
+        </Button>}
         {catalog.names.size > 0 && <Button className="text-xs" onClick={() =>
           change({ purchases: [...purchases, { item: '', quantity: 1, total: 0 }] })}>+ Add purchase</Button>}
       </div>
+      {notice && <p role="status" className="text-xs text-amber-300">{notice}</p>}
       {row.batch && <p className="text-xs text-[#ffcf70]">
         Enter purchases for the original batch of {fmt(row.batch.size)} units.
         This entry uses {fmt(row.quantity)} of them. Changes apply only to this entry.
@@ -157,7 +186,10 @@ export function IncomeDialog({ data, server, action, close }: Props & { action: 
                     <Checkbox label="Sold" checked={row.status === 'sold'}
                       onChange={sold => update(row.id, { status: sold ? 'sold' : 'listed' })} />
                   </div>
-                  <Purchases row={row} catalog={materials[i]} change={patch => update(row.id, patch)} />
+                  <Purchases key={JSON.stringify([row.item, row.server, row.quantity])}
+                    row={row} catalog={materials[i]} change={patch => update(row.id, patch)}
+                    plan={() => planPurchases(findItem(catalog, row.item, row.server)!.id,
+                      row.batch?.size ?? row.quantity, inputs, data.products, catalog.markets.get(row.server) ?? new Map())} />
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#164d6e] pt-2 text-xs tabular-nums">
                     <span className="text-[#7cc8e8]">
                       GTN fee per unit {price > 0 && `(${tax}%)`} · {fromNet && price > 0 && '≈ '}{fmt(fee)} ¤

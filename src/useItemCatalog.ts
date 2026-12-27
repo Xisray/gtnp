@@ -44,12 +44,13 @@ export function suggestedPrice(catalog: Catalog, name: string, server: string) {
 }
 
 export function indexMaterials(recipes: Data['crew']['recipes']) {
-  const inputs = new Map<string, Set<string>>()
-  for (const { output, materials, deprecated } of recipes) {
-    if (deprecated) continue
-    const ids = inputs.get(output.itemId) ?? new Set<string>()
-    for (const material of materials) ids.add(material.itemId)
-    inputs.set(output.itemId, ids)
+  const inputs = new Map<string, typeof recipes>()
+  for (const recipe of recipes) {
+    if (recipe.deprecated || !recipe.materials.length) continue
+    const id = recipe.output.itemId
+    const group = inputs.get(id)
+    if (group) group.push(recipe)
+    else inputs.set(id, [recipe])
   }
   return inputs
 }
@@ -62,7 +63,7 @@ export function purchaseCatalog(catalog: Catalog, products: Data['products'], in
     // Set iteration visits newly added subrecipes once, even for cyclic recipes.
     const pending = new Set([root.id])
     for (const id of pending) {
-      for (const input of inputs.get(id) ?? []) {
+      for (const { itemId: input } of (inputs.get(id) ?? []).flatMap(recipe => recipe.materials)) {
         if (pending.has(input)) continue
         pending.add(input)
         const product = products.get(input)
