@@ -99,65 +99,49 @@ function ServerListings({ listings, selected }: { listings: Listing[]; selected:
   return (
     <section className="mt-3">
       <h4 className={`${heading} mb-1.5`}>Listings by server</h4>
-      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-        {listings.map((l) => (
-          <article
-            key={l.name}
-            className={`overflow-hidden rounded border bg-linear-to-br from-[#06243a] to-[#000912] ${
-              selected === l.name
-                ? 'border-[#54dcff] shadow-[inset_0_0_18px_#17caff22,0_0_7px_#17caff55]'
-                : 'border-[#195171]'
-            }`}
-          >
-            <header className="flex items-center justify-between gap-2 border-b border-[#1c526f] bg-linear-to-r from-[#0b3951] to-transparent px-3 py-2 font-bold text-white">
-              <ServerLabel listing={l} />
-              <span className="text-sm text-[#9bdfff]">{fmt(l.units)} units</span>
-            </header>
-            <dl className="grid grid-cols-2 gap-3 px-3 py-3 tabular-nums">
-              {(
-                [
-                  ['Lowest', l.lowest],
-                  ['Market', l.market],
-                ] as const
-              ).map(([label, price]) => (
-                <div key={label}>
-                  <dt className="text-xs tracking-widest text-[#9bc6df] uppercase">{label}</dt>
-                  <dd className="text-lg font-bold wrap-anywhere text-[#ffd17a]">{fmt(price)} ¤</dd>
-                </div>
+      <ScrollArea axis="horizontal" className="rounded-xs border border-[#164d6e] bg-[#000305]">
+        <table className={tableStyle}>
+          <thead>
+            <tr>
+              {[
+                'Server',
+                'Units',
+                'Lowest',
+                'Market',
+                'Sold 7d',
+                'Median 7d',
+                'Sold 30d',
+                'Median 30d',
+                'Last sold',
+                'Snapshot UTC',
+              ].map((label) => (
+                <th key={label}>{label}</th>
               ))}
-            </dl>
-            <table className={tableStyle}>
-              <thead>
-                <tr>
-                  <th>Period</th>
-                  <th>Sold</th>
-                  <th>Median</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>7 days</td>
-                  <td>{fmt(l.sold7d)}</td>
-                  <td>{fmt(l.median7d)} ¤</td>
-                </tr>
-                <tr>
-                  <td>30 days</td>
-                  <td>{fmt(l.sold30d)}</td>
-                  <td>{fmt(l.median30d)} ¤</td>
-                </tr>
-              </tbody>
-            </table>
-            <footer className="space-y-1 px-3 py-2 text-xs text-[#95bdd3]">
-              <p className="flex justify-between">
-                Last sold <span>{l.lastSold ? formatDate.format(l.lastSold) : '—'}</span>
-              </p>
-              <p className="flex justify-between">
-                Snapshot UTC <span>{formatPeriod.format(l.asOf)}</span>
-              </p>
-            </footer>
-          </article>
-        ))}
-      </div>
+            </tr>
+          </thead>
+          <tbody>
+            {listings.map((listing) => (
+              <tr
+                key={listing.name}
+                className={selected === listing.name ? 'bg-[#03253b] shadow-[inset_3px_0_#3ed3f4]' : ''}
+              >
+                <td className="text-[#f4fbff]">
+                  <ServerLabel listing={listing} />
+                </td>
+                <td>{fmt(listing.units)}</td>
+                <td>{fmt(listing.lowest)} ¤</td>
+                <td>{fmt(listing.market)} ¤</td>
+                <td>{fmt(listing.sold7d)}</td>
+                <td>{fmt(listing.median7d)} ¤</td>
+                <td>{fmt(listing.sold30d)}</td>
+                <td>{fmt(listing.median30d)} ¤</td>
+                <td>{listing.lastSold ? formatDate.format(listing.lastSold) : '—'}</td>
+                <td>{formatPeriod.format(listing.asOf)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </ScrollArea>
       <p className="mt-0.5 text-[13px] text-[#0098e5]">
         Prices are credits per unit. Snapshot times are UTC.
       </p>
@@ -192,7 +176,7 @@ export function MarketDialog(props: Context & { onClose: () => void }) {
     ...listings.flatMap((l) => l.sales.map((s) => s.time)),
   )
   const [selected, setSelected] = useState(book?.server.name ?? '')
-  const [view, setView] = useState('Acquisition')
+  const [view, setView] = useState('Acquisition & profit')
   const [adding, setAdding] = useState(false)
   const [days, setDays] = useState(30)
   const [logScale, setLogScale] = useState(true)
@@ -279,11 +263,8 @@ export function MarketDialog(props: Context & { onClose: () => void }) {
           </button>
         ))}
       </div>
-      <nav
-        aria-label="Item sections"
-        className="my-3 grid grid-cols-2 gap-1 border-b border-[#2184a4] sm:grid-cols-4"
-      >
-        {['Acquisition', 'Estimated profit', 'Price history', 'Listings by server'].map((name) => (
+      <nav aria-label="Item sections" className="my-3 grid grid-cols-2 gap-1 border-b border-[#2184a4]">
+        {['Acquisition & profit', 'Market'].map((name) => (
           <button
             type="button"
             key={name}
@@ -295,15 +276,10 @@ export function MarketDialog(props: Context & { onClose: () => void }) {
           </button>
         ))}
       </nav>
-      {(view === 'Acquisition' || view === 'Estimated profit') && (
-        <Acquisition
-          key={view}
-          {...props}
-          profit={view === 'Estimated profit'}
-          book={data.books.find((b) => b.server.name === selected)}
-        />
+      {view === 'Acquisition & profit' && (
+        <Acquisition {...props} book={data.books.find((b) => b.server.name === selected)} />
       )}
-      {view === 'Price history' && (
+      {view === 'Market' && (
         <section
           aria-label="Price history"
           className="flex flex-wrap items-center gap-2 rounded border border-[#1d5e80] bg-linear-to-b from-[#06253a] to-[#010b13] p-3"
@@ -354,7 +330,7 @@ export function MarketDialog(props: Context & { onClose: () => void }) {
           </div>
         </section>
       )}
-      {view === 'Listings by server' && <ServerListings listings={listings} selected={selected} />}
+      {view === 'Market' && <ServerListings listings={listings} selected={selected} />}
     </Modal>
   )
 }

@@ -10,10 +10,10 @@ const schedules = new Map<string, { time: number; exact: boolean }>()
 // Reuse a proven plan if the user switches from unlimited to a sufficient
 // explicit crew. Match the entire graph, including yields and input amounts.
 type MinimumPlan = { workers: number; time: number; entries: Dispatch[] }
-let recent: { root: string; key: string; plan: MinimumPlan } | undefined
+let recent: { root: string; key: string; plan: MinimumPlan; unlimited: boolean } | undefined
 
-export function rememberMinimum(root: string, jobs: Map<string, Job>, plan: MinimumPlan) {
-  recent = { root, key: JSON.stringify([...jobs]), plan: structuredClone(plan) }
+export function rememberMinimum(root: string, jobs: Map<string, Job>, plan: MinimumPlan, unlimited = true) {
+  recent = { root, key: JSON.stringify([...jobs]), plan: structuredClone(plan), unlimited }
 }
 
 // Each run occupies one worker. Completed batches enter a shared inventory,
@@ -22,7 +22,7 @@ export function schedule(root: string, jobs: Map<string, Job>, workers = Infinit
   if (
     workers !== Infinity &&
     recent?.root === root &&
-    workers >= recent.plan.workers &&
+    (workers === recent.plan.workers || (recent.unlimited && workers > recent.plan.workers)) &&
     recent.key === JSON.stringify([...jobs])
   ) {
     if (trace) for (const entry of recent.plan.entries) trace.push({ ...entry })

@@ -201,8 +201,9 @@ export function estimate(
   settings: Settings,
   strategy: ProfitScenario['strategy'],
   root: Recipe | Mission,
+  acquisition = acquisitionPlan(id, book, settings, strategy, root),
 ): ProfitEstimate {
-  const { plan, cost, time, assumedYield, crewTimeMs, exact, missing } = acquisitionPlan(id, book, settings, strategy, root)
+  const { plan, cost, time, assumedYield, crewTimeMs, exact, missing } = acquisition
   const price = book.rows.get(id)?.market ?? null
   if (price == null) missing.push({ itemId: id, field: 'price', reason: 'No Market price' })
   const payout = price == null ? null : unitSale(price).payout

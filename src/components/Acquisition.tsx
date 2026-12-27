@@ -1,11 +1,11 @@
-import { CrewPlan } from './CrewPlan'
+import { useCrewTime } from './CrewPlan'
 import { ProfitPotential } from './ProfitPotential'
 import { Input } from './Input'
 import { availablePaths, meetsLevel, selectPath } from '../paths'
 import { formatDuration } from '../duration'
 import { missionMatch } from '../materials'
 import { MissionCard } from './MissionCard'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { Book, Data, Product } from '../data'
 import type { Mission, MissionSupplement, Recipe } from '../models/crew'
 import type { ProfitEstimate } from '../models/profit'
@@ -125,8 +125,7 @@ function Result({ value, ctx, recipe }: { value: ProfitEstimate; ctx: Context; r
     </div>
   )
 }
-export function Acquisition(ctx: Context & { profit: boolean }) {
-  const { profit } = ctx
+export function Acquisition(ctx: Context) {
   const { data, item, settings: s, book, open, choose } = ctx
   const { id } = item
   const [showUses, setShowUses] = useState(false)
@@ -166,7 +165,7 @@ export function Acquisition(ctx: Context & { profit: boolean }) {
   return (
     <section className="mb-4 space-y-2 border-y border-[#164d6e] py-3 wrap-anywhere text-[#b2eaff]">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h4 className="font-bold text-[#ffbb29] uppercase">{profit ? 'Estimated profit' : 'Acquisition'}</h4>
+        <h4 className="font-bold text-[#ffbb29] uppercase">Acquisition & profit</h4>
         {book && (
           <span className="text-[13px] text-[#9bc6df]">
             {book.server.name} · {formatPeriod.format(book.server.asOf)} UTC
@@ -187,8 +186,7 @@ export function Acquisition(ctx: Context & { profit: boolean }) {
           </p>
         </div>
       )}
-      {!profit && active && <CrewPlan ctx={ctx} root={active} />}
-      {profit && sale && (
+      {sale && (
         <dl className="flex flex-wrap gap-x-8 gap-y-2 rounded-md border border-[#195473] bg-[#000d18] px-3 py-2 tabular-nums">
           <div>
             <dt className="text-xs text-[#95bdd3]">List at Market / unit</dt>
@@ -205,98 +203,10 @@ export function Acquisition(ctx: Context & { profit: boolean }) {
         </dl>
       )}
       {s.paths[id] && <Button onClick={() => choose(id, '')}>Restore automatic path</Button>}
-      {profit && !book && <p>Choose a server above for prices and profit estimates.</p>}
-      {recipes.map((r) => {
-        const own = book && estimate(id, book, s, 'self-supply', r)
-        const timing = own ?? acquisitionPlan(id, undefined, s, 'self-supply', r)
-        const plan = 'scenario' in timing ? timing.scenario.plan : timing.plan
-        const solo = 'time' in timing ? timing.time : timing.totalTimeMs
-        if (plan.source.type !== 'craft') return null
-        const { runs, units } = plan.source
-        const extra = runs * units - plan.quantity
-        return (
-          <article
-            key={r.id}
-            className="space-y-3 rounded-lg border border-[#164d6e] bg-[#031323] p-3 max-sm:p-2"
-          >
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-[#18405a] pb-2">
-              <strong className="text-base text-white">
-                {data.crew.skills.find((skill) => skill.id === r.skillId)?.name} {r.skillLevel}
-              </strong>
-              <span>
-                ×{units} per craft · {formatDuration(r.timeMs)} each
-              </span>
-              {r.deprecated && <span className="text-amber-200">Deprecated</span>}
-              {r.sources.map((x, i) => (
-                <span key={i} className="text-[#95bdd3]">
-                  Learn via {x.type}{' '}
-                  {'itemId' in x ? link(x.itemId) : x.type === 'trainer' ? fmt(x.cost) + ' ¤' : ''}
-                </span>
-              ))}
-              {select(r)}
-            </div>
-            {!r.output.quantity && (
-              <div className="flex flex-wrap items-end gap-3 text-amber-200">
-                <Count
-                  label="Observed output"
-                  value={s.craftYields?.[r.id]}
-                  placeholder="1 per craft"
-                  onChange={(n) => ctx.changeYield(r.id, n)}
-                />
-                {plan.source.assumed
-                  ? 'Unknown output · Assuming 1 item per craft'
-                  : 'Using your recorded output per craft'}
-              </div>
-            )}
-            <div className="flex flex-wrap gap-x-5 gap-y-1 rounded bg-[#000d18] p-2 tabular-nums">
-              <strong className="text-white">
-                {fmt(runs)} × craft · {fmt(plan.quantity)} needed
-              </strong>
-              {extra > 0 && <span>{fmt(extra)} extra excluded from sales</span>}
-              <span>
-                Solo total <strong>{formatDuration(solo)}</strong>
-              </span>
-              <span>
-                Crew ({s.companions == null ? '∞' : fmt(s.companions)}){' '}
-                <strong>
-                  {timing.crewTimeMs != null && !timing.exact && '≈ '}
-                  {formatDuration(timing.crewTimeMs)}
-                </strong>
-              </span>
-              {solo == null && (
-                <span className="text-amber-200">
-                  Missing source, duration or usable yield · Check components
-                </span>
-              )}
-              {timing.crewTimeMs != null && !timing.exact && (
-                <span className="text-amber-200">A faster schedule may exist</span>
-              )}
-            </div>
-            <div>
-              {!profit && (
-                <div className="min-w-0">
-                  <h5 className="mb-2 font-sans text-base font-bold text-[#ffbb29]">Required components</h5>
-                  {plan.source.type === 'craft' && (
-                    <MaterialTree ctx={ctx} steps={plan.source.inputs} runs={runs} />
-                  )}
-                </div>
-              )}
-              {profit && book && own && (
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-                    <h5 className="font-sans text-base font-bold text-[#ffbb29]">Estimated profit</h5>
-                    <span className="text-[13px]">Payout / batch {fmt(own.netRevenue)} ¤</span>
-                  </div>
-                  <div className="grid items-start gap-3 md:grid-cols-2">
-                    <Result ctx={ctx} recipe={r} value={estimate(id, book, s, 'buy-inputs', r)} />
-                    <Result ctx={ctx} recipe={r} value={own} />
-                  </div>
-                </div>
-              )}
-            </div>
-          </article>
-        )
-      })}
+      {!book && <p>Choose a server above for prices and profit estimates.</p>}
+      {recipes.map((r) => (
+        <RecipeCard key={r.id} ctx={ctx} r={r} link={link} selection={select(r)} />
+      ))}
       {missions.length > 0 && (
         <div className="space-y-2">
           <h5 className="font-sans text-base font-bold text-[#ffbb29]">
@@ -312,7 +222,6 @@ export function Acquisition(ctx: Context & { profit: boolean }) {
               key={m.id}
               ctx={ctx}
               m={m}
-              profit={profit}
               match={match}
               expanded={active ? active.id === m.id : i === 0}
               selection={select(m)}
@@ -322,7 +231,7 @@ export function Acquisition(ctx: Context & { profit: boolean }) {
         </div>
       )}
       {editing && <RewardEditor ctx={ctx} m={editing} close={() => set(undefined)} />}
-      {!profit && locations.length > 0 && (
+      {locations.length > 0 && (
         <details className="rounded-md border border-[#164d6e] bg-[#031323]">
           <summary className="cursor-pointer rounded-md bg-[#001c2e] px-3 py-2 hover:text-white">
             Gathering locations ({fmt(locations.length)})
@@ -350,7 +259,7 @@ export function Acquisition(ctx: Context & { profit: boolean }) {
           </div>
         </details>
       )}
-      {!profit && used.length > 0 && (
+      {used.length > 0 && (
         <details
           className="overflow-hidden rounded-md border border-[#164d6e] bg-[#031323]"
           onToggle={(e) => setShowUses(e.currentTarget.open)}
@@ -402,9 +311,114 @@ export function Acquisition(ctx: Context & { profit: boolean }) {
           )}
         </details>
       )}
-      {!recipes.length && !missions.length && (!locations.length || profit) && (
+      {!recipes.length && !missions.length && !locations.length && (
         <p className="text-[13px] text-[#9bc6df]">No crafting, mission or gathering data for this item.</p>
       )}
     </section>
+  )
+}
+
+function RecipeCard({
+  ctx,
+  r,
+  link,
+  selection,
+}: {
+  ctx: Context
+  r: Recipe
+  link: (id: string) => ReactNode
+  selection: ReactNode
+}) {
+  const {
+    item: { id },
+    data,
+    book,
+    settings: s,
+  } = ctx
+  const base = acquisitionPlan(id, book, s, 'self-supply', r)
+  const search = base.time != null && (s.companions == null || !base.exact)
+  const result = useCrewTime(id, base.jobs, search, s.companions)
+  const pending = search && !result?.route && !base.exact
+  const timing = {
+    ...base,
+    crewTimeMs: pending ? null : (result?.route?.time ?? base.crewTimeMs),
+    exact: base.exact || !!result?.route,
+  }
+  const own = book && estimate(id, book, s, 'self-supply', r, timing)
+  const { plan, time: solo } = timing
+  if (plan.source.type !== 'craft') return null
+  const { runs, units } = plan.source
+  const extra = runs * units - plan.quantity
+  return (
+    <article className="space-y-3 rounded-lg border border-[#164d6e] bg-[#031323] p-3 max-sm:p-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-[#18405a] pb-2">
+        <strong className="text-base text-white">
+          {data.crew.skills.find((skill) => skill.id === r.skillId)?.name} {r.skillLevel}
+        </strong>
+        <span>
+          ×{units} per craft · {formatDuration(r.timeMs)} each
+        </span>
+        {r.deprecated && <span className="text-amber-200">Deprecated</span>}
+        {r.sources.map((x, i) => (
+          <span key={i} className="text-[#95bdd3]">
+            Learn via {x.type}{' '}
+            {'itemId' in x ? link(x.itemId) : x.type === 'trainer' ? fmt(x.cost) + ' ¤' : ''}
+          </span>
+        ))}
+        {selection}
+      </div>
+      {!r.output.quantity && (
+        <div className="flex flex-wrap items-end gap-3 text-amber-200">
+          <Count
+            label="Observed output"
+            value={s.craftYields?.[r.id]}
+            placeholder="1 per craft"
+            onChange={(n) => ctx.changeYield(r.id, n)}
+          />
+          {plan.source.assumed
+            ? 'Unknown output · Assuming 1 item per craft'
+            : 'Using your recorded output per craft'}
+        </div>
+      )}
+      <div className="flex flex-wrap gap-x-5 gap-y-1 rounded bg-[#000d18] p-2 tabular-nums">
+        <strong className="text-white">
+          {fmt(runs)} × craft · {fmt(plan.quantity)} needed
+        </strong>
+        {extra > 0 && <span>{fmt(extra)} extra excluded from sales</span>}
+        <span>
+          Solo total <strong>{formatDuration(solo)}</strong>
+        </span>
+        <span>
+          Crew ({s.companions ?? (result?.route ? 'minimum ' + fmt(result.route.workers) : '∞')}){' '}
+          <strong role="status">
+            {pending ? (result ? 'Calculation failed' : 'Calculating…') : formatDuration(timing.crewTimeMs)}
+          </strong>
+        </span>
+        {base.assumedYield && (
+          <span className="text-amber-200">Some yields are unknown. Timing uses assumed yields.</span>
+        )}
+        {solo == null && (
+          <span className="text-amber-200">Missing source, duration or usable yield · Check components</span>
+        )}
+      </div>
+      <div className="space-y-3">
+        {book && own && (
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+              <h5 className="font-sans text-base font-bold text-[#ffbb29]">Estimated profit</h5>
+              <span className="text-[13px]">Payout / batch {fmt(own.netRevenue)} ¤</span>
+            </div>
+            <div className="grid items-start gap-3 md:grid-cols-2">
+              <Result ctx={ctx} recipe={r} value={estimate(id, book, s, 'buy-inputs', r)} />
+              <Result ctx={ctx} recipe={r} value={own} />
+            </div>
+          </div>
+        )}
+        <div className="min-w-0">
+          <h5 className="mb-2 font-sans text-base font-bold text-[#ffbb29]">Required components</h5>
+          {plan.source.type === 'craft' && <MaterialTree ctx={ctx} steps={plan.source.inputs} runs={runs} />}
+        </div>
+      </div>
+    </article>
   )
 }

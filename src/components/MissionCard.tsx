@@ -60,7 +60,6 @@ export function MissionCard({
   m,
   match,
   expanded,
-  profit,
   selection,
   edit,
 }: {
@@ -68,7 +67,6 @@ export function MissionCard({
   m: Mission
   match?: 'name' | 'type'
   expanded: boolean
-  profit: boolean
   selection: ReactNode
   edit: () => void
 }) {
@@ -80,8 +78,9 @@ export function MissionCard({
   const drop = normal.find((d) => d.itemId === item.id)
   const others = normal.filter((d) => d.itemId !== item.id)
   const critical = m.drops?.exceptional ?? []
-  const result = book && estimate(item.id, book, settings, 'self-supply', m)
-  const plan = result?.scenario.plan ?? acquisitionPlan(item.id, undefined, settings, 'self-supply', m).plan
+  const timing = acquisitionPlan(item.id, book, settings, 'self-supply', m)
+  const result = book && estimate(item.id, book, settings, 'self-supply', m, timing)
+  const { plan } = timing
   const runs = plan.source.type === 'mission' ? plan.source.expectedRuns : null
   const payout =
     result?.scenario.saleUnitPrice == null ? null : unitSale(result.scenario.saleUnitPrice).payout
@@ -116,114 +115,116 @@ export function MissionCard({
           </Stat>
         </span>
       </summary>
-      <div className="p-3">
-        {!profit && (
-          <div className="min-w-0 space-y-2">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-              <h5 className="font-sans text-base font-bold text-[#ffbb29]">Normal success</h5>
-              <span className="text-[13px] text-[#9bc6df]">{m.rewardText}</span>
-            </div>
-            <Reward ctx={ctx} id={item.id} drop={drop} />
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <Stat label="Yield / normal run">
-                {units == null ? 'Unknown' : fmt(units) + (units === 1 ? ' unit' : ' units')}
-              </Stat>
-              <Stat label="Valid samples">{fmt(count)}</Stat>
-              <Button className="border-cyan-600 bg-[#0b4059]" onClick={edit}>
-                {note?.runs.length ? 'Edit observations' : 'Record a run'}
-              </Button>
-            </div>
-            {units != null && (
-              <p className="text-[13px] text-[#9bc6df]">
-                {basis}
-                {drop?.dropProbability != null &&
-                  drop.dropProbability < 1 &&
-                  ' × ' + fmt(drop.dropProbability * 100) + '% drop chance'}
-              </p>
-            )}
-            {(others.length > 0 || critical.length > 0) && (
-              <details className="space-y-1.5 text-[13px]">
-                <summary className="cursor-pointer text-[#6cdafa] hover:text-white">
-                  {others.length && critical.length
-                    ? 'Other rewards & critical success'
-                    : others.length
-                      ? 'Other rewards'
-                      : 'Critical success rewards'}
-                </summary>
-                {others.length > 0 && <p className="my-2">Other normal rewards</p>}
-                {others.map((d) => (
-                  <Reward key={d.itemId} ctx={ctx} id={d.itemId} drop={d} />
-                ))}
-                {critical.length > 0 && <p className="my-2">Critical success · excluded from estimates</p>}
-                {critical.map((d) => (
-                  <Reward key={d.itemId} ctx={ctx} id={d.itemId} drop={d} />
-                ))}
-              </details>
+      <div className="grid items-start gap-3 p-3 lg:grid-cols-2">
+        <div className="min-w-0 space-y-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+            <h5 className="font-sans text-base font-bold text-[#ffbb29]">Normal success</h5>
+            <span className="text-[13px] text-[#9bc6df]">{m.rewardText}</span>
+          </div>
+          <Reward ctx={ctx} id={item.id} drop={drop} />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Stat label="Yield / normal run">
+              {units == null ? 'Unknown' : fmt(units) + (units === 1 ? ' unit' : ' units')}
+            </Stat>
+            <Stat label="Valid samples">{fmt(count)}</Stat>
+            <Button className="border-cyan-600 bg-[#0b4059]" onClick={edit}>
+              {note?.runs.length ? 'Edit observations' : 'Record a run'}
+            </Button>
+          </div>
+          {units != null && (
+            <p className="text-[13px] text-[#9bc6df]">
+              {basis}
+              {drop?.dropProbability != null &&
+                drop.dropProbability < 1 &&
+                ' × ' + fmt(drop.dropProbability * 100) + '% drop chance'}
+            </p>
+          )}
+          {(others.length > 0 || critical.length > 0) && (
+            <details className="space-y-1.5 text-[13px]">
+              <summary className="cursor-pointer text-[#6cdafa] hover:text-white">
+                {others.length && critical.length
+                  ? 'Other rewards & critical success'
+                  : others.length
+                    ? 'Other rewards'
+                    : 'Critical success rewards'}
+              </summary>
+              {others.length > 0 && <p className="my-2">Other normal rewards</p>}
+              {others.map((d) => (
+                <Reward key={d.itemId} ctx={ctx} id={d.itemId} drop={d} />
+              ))}
+              {critical.length > 0 && <p className="my-2">Critical success · excluded from estimates</p>}
+              {critical.map((d) => (
+                <Reward key={d.itemId} ctx={ctx} id={d.itemId} drop={d} />
+              ))}
+            </details>
+          )}
+        </div>
+
+        <div className="min-w-0 space-y-2 rounded-md border border-[#194460] bg-[#000d18] p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Tooltip text="The estimate assigns the full mission cost to this item. Adding estimates for different rewards would count that cost twice.">
+              <button
+                type="button"
+                className="cursor-help font-bold text-white underline decoration-[#5596af] decoration-dotted underline-offset-4"
+              >
+                Estimated profit
+              </button>
+            </Tooltip>
+            {book && (
+              <span className="text-[13px] text-[#9bc6df]">Payout / batch {fmt(result?.netRevenue)} ¤</span>
             )}
           </div>
-        )}
-        {profit && (
-          <div className="min-w-0 space-y-2 rounded-md border border-[#194460] bg-[#000d18] p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <Tooltip text="The estimate assigns the full mission cost to this item. Adding estimates for different rewards would count that cost twice.">
-                <button
-                  type="button"
-                  className="cursor-help font-bold text-white underline decoration-[#5596af] decoration-dotted underline-offset-4"
-                >
-                  Estimated profit
-                </button>
-              </Tooltip>
-              {book && (
-                <span className="text-[13px] text-[#9bc6df]">Payout / batch {fmt(result?.netRevenue)} ¤</span>
-              )}
-            </div>
-            <p>
-              {fmt(runs)} runs · {fmt(plan.quantity)} units for sale
-            </p>
-            {result && result.profitPerBatch != null && (
+          <p>
+            {fmt(runs)} runs · {fmt(plan.quantity)} units for sale
+            {timing.crewTimeMs != null && (
               <>
-                <div className="grid grid-cols-2 gap-3 border-y border-[#16364c] py-2">
-                  <Stat label="Profit / batch">{fmt(result.profitPerBatch)} ¤</Stat>
-                  <Stat label="Profit / unit">
-                    {result.profitPerUnit == null ? '—' : fmt(result.profitPerUnit) + ' ¤'}
-                  </Stat>
-                </div>
-                <p className="text-[13px] text-[#a2cde1]">
-                  {fmt(plan.quantity)} × {fmt(payout)} ¤ after tax − {fmt(result.cost)} ¤ total cost
-                </p>
+                {' '}
+                · Crew ({settings.companions ?? 'minimum ' + fmt(runs)}) {formatDuration(timing.crewTimeMs)}
               </>
             )}
-            <ProfitPotential ctx={ctx} root={m} strategy="self-supply" />
-            {drop?.dropProbability === 1 &&
-              drop.minQuantity != null &&
-              drop.minQuantity !== drop.maxQuantity &&
-              payout != null &&
-              basis === 'Observed yield' && (
-                <p className="text-[13px] text-[#ffce69]">
-                  At minimum drop (×{fmt(drop.minQuantity)}) · {fmt(drop.minQuantity * payout - m.cost)} ¤ /
-                  run
-                </p>
-              )}
-            {units == null && (
-              <p className="text-[#ffda89]">
-                {drop?.amount
-                  ? 'The reward range alone can’t predict the average.'
-                  : 'The average reward is unknown.'}{' '}
-                Assuming 1 unit per mission. Record a normal run to replace this estimate.
+          </p>
+          {result && result.profitPerBatch != null && (
+            <>
+              <div className="grid grid-cols-2 gap-3 border-y border-[#16364c] py-2">
+                <Stat label="Profit / batch">{fmt(result.profitPerBatch)} ¤</Stat>
+                <Stat label="Profit / unit">
+                  {result.profitPerUnit == null ? '—' : fmt(result.profitPerUnit) + ' ¤'}
+                </Stat>
+              </div>
+              <p className="text-[13px] text-[#a2cde1]">
+                {fmt(plan.quantity)} × {fmt(payout)} ¤ after tax − {fmt(result.cost)} ¤ total cost
+              </p>
+            </>
+          )}
+          <ProfitPotential ctx={ctx} root={m} strategy="self-supply" />
+          {drop?.dropProbability === 1 &&
+            drop.minQuantity != null &&
+            drop.minQuantity !== drop.maxQuantity &&
+            payout != null &&
+            basis === 'Observed yield' && (
+              <p className="text-[13px] text-[#ffce69]">
+                At minimum drop (×{fmt(drop.minQuantity)}) · {fmt(drop.minQuantity * payout - m.cost)} ¤ / run
               </p>
             )}
-            {units === 0 && <p>No drops expected from current data. The run still costs {fmt(m.cost)} ¤.</p>}
-            {!book ? (
-              <p>Select a server above to see market prices and profit.</p>
-            ) : (
-              result?.scenario.saleUnitPrice == null && <p>No market price on {book.server.name}.</p>
-            )}
-            {!duration && <p>Enter a duration in observations to calculate hourly profit.</p>}
-          </div>
-        )}
-        <div className="mt-2">{selection}</div>
+          {units == null && (
+            <p className="text-[#ffda89]">
+              {drop?.amount
+                ? 'The reward range alone can’t predict the average.'
+                : 'The average reward is unknown.'}{' '}
+              Assuming 1 unit per mission. Record a normal run to replace this estimate.
+            </p>
+          )}
+          {units === 0 && <p>No drops expected from current data. The run still costs {fmt(m.cost)} ¤.</p>}
+          {!book ? (
+            <p>Select a server above to see market prices and profit.</p>
+          ) : (
+            result?.scenario.saleUnitPrice == null && <p>No market price on {book.server.name}.</p>
+          )}
+          {!duration && <p>Enter a duration in observations to calculate hourly profit.</p>}
+        </div>
+        <div className="lg:col-span-2">{selection}</div>
       </div>
-      {!profit && (m.description || m.discoveryItemIds.length > 0) && (
+      {(m.description || m.discoveryItemIds.length > 0) && (
         <details className="border-t border-[#16415b] px-3 py-2 text-[13px]">
           <summary className="cursor-pointer text-[#85cbe7] hover:text-white">
             Mission details{m.unlockable && ' & unlock items'}
