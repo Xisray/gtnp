@@ -1,3 +1,4 @@
+import { CrewPlan } from './CrewPlan'
 import { ProfitPotential } from './ProfitPotential'
 import { Input } from './Input'
 import { availablePaths, meetsLevel, selectPath } from '../paths'
@@ -158,6 +159,7 @@ export function Acquisition(ctx: Context) {
           <p className="text-xs text-[#95bdd3]">Blank means unlimited companions. Hourly profit uses crew time.</p>
         </div>
       )}
+      {active && <CrewPlan ctx={ctx} root={active} />}
       {sale && (
         <dl className="flex flex-wrap gap-x-8 gap-y-2 rounded-md border border-[#195473] bg-[#000d18] px-3 py-2 tabular-nums">
           <div>

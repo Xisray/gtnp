@@ -305,3 +305,27 @@ test('one mission run tracks distinct yields and keeps blanks separate from zero
   assert.equal(expected(m, '2', note).units, 8)
   assert.equal(expected(m, '2', note).count, 1)
 })
+
+import { dispatchPlan } from '../src/schedule.ts'
+
+test('unlimited companions reuse slots for crafting and fit short tasks into slack', () => {
+  const jobs = new Map([
+    ['a', { runs: 1, duration: 10, yield: 1, inputs: [] }],
+    ['b', { runs: 3, duration: 3, yield: 1, inputs: [] }],
+    ['c', { runs: 1, duration: 2, yield: 1, inputs: [{ itemId: 'a', quantity: 1 }, { itemId: 'b', quantity: 3 }] }],
+  ])
+  const full = dispatchPlan('c', jobs)
+  assert.equal(full.workers, 2)
+  assert.equal(full.time, 12)
+  assert.equal(full.entries.at(-1).start, 10)
+  assert.equal(dispatchPlan('c', jobs, 1).time, 21)
+})
+
+test('large orders compress full waves and schedule the remainder separately', () => {
+  const jobs = new Map([['a', { runs: 10001, duration: 20, yield: 1, inputs: [] }]])
+  assert.deepEqual(dispatchPlan('a', jobs, 4).entries, [
+    { id: 'a', start: 0, parallel: 4, waves: 2500 },
+    { id: 'a', start: 50000, parallel: 1, waves: 1 },
+  ])
+  assert.equal(dispatchPlan('a', jobs).workers, 10001)
+})
