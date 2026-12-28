@@ -64,7 +64,8 @@ export function outputUnits(recipe: Recipe, settings: Settings) {
 export function missionOptions(id: string, settings: Settings, single?: Mission): Option[] {
   const { index, levels, unlocked, notes } = settings
   const paths = single ? [single] : availablePaths(id, index, levels, unlocked)
-  return paths.flatMap(m => {
+  const unique = new Map(paths.map(m => [m.id, m]))
+  return [...unique.values()].flatMap(m => {
     if ('output' in m || !available(m, levels, unlocked)) return []
     const duration = m.timeMs ?? notes[m.id]?.timeMs
     const { units } = expected(m, id, notes[m.id])

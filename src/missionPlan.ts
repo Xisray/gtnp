@@ -17,6 +17,12 @@ function fits(lines: Allocation[], workers: number, limit: number) {
   const count = lines.reduce((n, l) => n + l.runs, 0)
   if (count > workers * Math.floor(limit / shortest)) return false
   if (lines.every(l => l.duration === shortest)) return true
+  // A whole mission can often stay on one companion for all its runs.
+  // This is a sufficient certificate, including for very large batches.
+  const loads = Array<number>(workers).fill(0)
+  const chains = lines.map(l => l.duration * l.runs).sort((a, b) => b - a)
+  for (const chain of chains) loads[loads.indexOf(Math.min(...loads))] += chain
+  if (Math.max(...loads) <= limit) return true
   const failed = new Set<string>()
   const left = lines.map(l => l.runs)
   const ends = lines.map(() => 0)
@@ -53,16 +59,23 @@ function fits(lines: Allocation[], workers: number, limit: number) {
   return visit(0, 0)
 }
 
-export function wholeRuns(needed: number, units: number) {
+function wholeRuns(needed: number, units: number, target = needed) {
   const ratio = needed / units
   const nearest = Math.round(ratio)
-  return Math.max(0, Math.abs(ratio - nearest) <= Math.min(1e-7, 8 * Number.EPSILON * Math.abs(ratio))
+  return Math.max(0, Math.abs(ratio - nearest) <= Math.min(1e-7, 16 * Number.EPSILON * target / units)
     ? nearest : Math.ceil(ratio))
 }
 
 export function missionPlan(options: Option[], target: number, companions = Infinity,
   strategy: MissionStrategy = 'fastest') {
+  // For equal yields, a more expensive mission can never be part of a
+  // minimum-cost plan, since the cheaper mission can run sequentially.
+  if (strategy === 'profit' && options.every(o => o.units === options[0].units)) {
+    const cheapest = Math.min(...options.map(o => o.cost))
+    options = options.filter(o => o.cost === cheapest)
+  }
   const workers = Math.min(companions, options.length)
+  const tolerance = 16 * Number.EPSILON * target
   if (!workers || target <= 0) return null
   if (options.length === 1) {
     const o = options[0]
@@ -80,7 +93,7 @@ export function missionPlan(options: Option[], target: number, companions = Infi
     const lines: Allocation[] = []
     function visit(i: number, need: number, cost: number, work: number): boolean {
       if (cost > budget) return false
-      if (need <= 0) {
+      if (need <= tolerance) {
         if (!fits(lines, workers, limit)) return false
         best = lines.slice()
         budget = cost - 1
@@ -94,9 +107,9 @@ export function missionPlan(options: Option[], target: number, companions = Infi
         const n = Math.min(Math.floor(limit / o.duration), capacity / o.duration)
         remaining -= n * o.units
         capacity -= n * o.duration
-        if (remaining <= 1e-9) break
+        if (remaining <= tolerance) break
       }
-      if (remaining > 1e-9) return false
+      if (remaining > tolerance) return false
       const o = order[i]
       // Even if all later missions run continuously, the current one
       // must cover the remaining deficit.
@@ -104,8 +117,8 @@ export function missionPlan(options: Option[], target: number, companions = Infi
       for (let j = i + 1; j < order.length; j++) {
         deficit -= Math.floor(limit / order[j].duration) * order[j].units
       }
-      const min = wholeRuns(deficit, o.units)
-      const required = wholeRuns(need, o.units)
+      const min = wholeRuns(deficit, o.units, target)
+      const required = wholeRuns(need, o.units, target)
       const max = Math.min(required, Math.floor(limit / o.duration),
         Math.floor((workers * limit - work) / o.duration), o.cost ? Math.floor((budget - cost) / o.cost) : Infinity)
       for (let n = max; n >= min; n--) {
@@ -140,6 +153,7 @@ export function missionPlan(options: Option[], target: number, companions = Infi
   low = Math.floor(low / tick)
   while (low < high) {
     const mid = low + Math.floor((high - low) / 2)
+    if (mid === high || mid + 1 === mid) return null
     if (find(mid * tick, budget, false)) high = mid
     else low = mid + 1
   }

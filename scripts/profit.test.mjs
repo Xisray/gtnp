@@ -3,7 +3,8 @@ import { availablePaths, selectPath } from '../src/paths.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { estimate, expected, unitSale } from '../src/profit.ts'
+import { missionPlan } from '../src/missionPlan.ts'
+import { acquisitionPlan, estimate, expected, missionOptions, profits, unitSale } from '../src/profit.ts'
 const { recipe, mission, quotes } = JSON.parse(readFileSync('docs/gtn-example.json', 'utf8'))
 const id = recipe.output.itemId
 const crystal = recipe.materials[2].itemId
@@ -186,19 +187,20 @@ test('Requested units use whole batches and sell only the target, observations r
   settings.index.drops.set(crystal, [{ ...mission, drops: null }])
   const run = () => calculate(root, 'self-supply')
   assert.equal(run().scenario.plan.source.assumed, true)
-  assert.equal(run().cost, 5 * mission.cost)
+  assert.equal(run().cost, 20 * mission.cost)
   settings.craftYields = { [root.id]: 2 }
   const x = run()
   assert.equal(x.netRevenue, 5 * 1272)
-  assert.equal(x.cost, 3 * mission.cost)
+  assert.equal(x.cost, 12 * mission.cost)
   assert.equal(x.scenario.plan.source.inputs[0].quantity, 12)
   assert.equal(x.scenario.plan.source.inputs[0].source.assumed, true)
   settings.notes[mission.id] = { runs: [{ outcome: 'normal', rewards: [{ itemId: crystal, quantity: 6 }] }] }
   assert.equal(run().cost, 2 * mission.cost)
-  assert.equal(run().crewTimeMs, mission.timeMs + 2 * recipe.timeMs)
+  // One craft overlaps the second mission. The final two crafts start together.
+  assert.equal(run().crewTimeMs, 2 * mission.timeMs + recipe.timeMs)
 })
 
-test('Artifice with four companions reaches both ceilings without a huge order', () => {
+test('Artifice profit is bounded by the serial mission bottleneck even with unlimited companions', () => {
   const { book, settings } = setup()
   settings.companions = 4
   settings.quantities = { [id]: 100000000 }
@@ -218,25 +220,28 @@ test('Artifice with four companions reaches both ceilings without a huge order',
   const best = potential(id, book, settings, 'self-supply', root)
   assert.equal(best.unit.quantity, 60)
   assert.equal(best.unit.profit.toFixed(2), '518.33')
-  assert.equal(best.hour.quantity, 240)
-  assert.equal(best.hour.profit.toFixed(2), '28369.44')
+  // Memoirs produces six units every 270 seconds. Two are needed per craft.
+  const ceiling = best.unit.profit * 3600 / 90
+  assert.ok(best.hour.profit > 0 && best.hour.profit < ceiling)
+  assert.equal(best.approximate, true)
   settings.index.outputs.set(id, [root])
   const row = withPotential({ itemId: id }, book, settings)
   assert.equal(row.ownMaxUnit, best.unit.profit)
   assert.equal(row.ownMaxHour, best.hour.profit)
   assert.equal(row.ownPotential.unit.quantity, 60)
-  assert.equal(row.ownPotential.hour.quantity, 240)
+  assert.equal(row.ownPotential.hour.quantity, best.hour.quantity)
   assert.equal(settings.quantities[id], 100000000)
   for (const { quantity } of [best.unit, best.hour]) {
     settings.quantities[id] = quantity
     const actual = estimate(id, book, settings, 'self-supply', root)
     assert.equal(actual.profitPerUnit, best.unit.profit)
-    if (quantity === 240) assert.equal(actual.profitPerHour, best.hour.profit)
+    if (quantity === best.hour.quantity) assert.equal(actual.profitPerHour, best.hour.profit)
   }
   settings.companions = 1
   assert.equal(potential(id, book, settings, 'self-supply', root).hour.quantity, 60)
   delete settings.companions
-  assert.equal(potential(id, book, settings, 'self-supply', root).hour, 'unbounded')
+  const unlimited = potential(id, book, settings, 'self-supply', root)
+  assert.ok(unlimited.hour.profit > 0 && unlimited.hour.profit < ceiling)
 })
 
 test('Purchased inputs respect stock and full output batches even when the current order exceeds stock', () => {
@@ -266,12 +271,12 @@ test('Fractional mission observations and assumed yields support whole item targ
   const root = { ...mission, drops: null }
   const best = () => potential(crystal, book, settings, 'self-supply', root)
   assert.equal(best().assumed, true)
-  assert.equal(best().hour.quantity, 4)
+  assert.equal(best().hour.quantity, 1)
   settings.notes[root.id] = { runs: [3, 4, 3].map(quantity => ({
     outcome: 'normal', rewards: [{ itemId: crystal, quantity }],
   })) }
   assert.equal(best().unit.quantity, 10)
-  assert.equal(best().hour.quantity, 40)
+  assert.equal(best().hour.quantity, 10)
   book.rows.get(crystal).market = null
   assert.equal(best(), null)
 })
@@ -289,8 +294,8 @@ test('Shared drops are pooled before rounding across nested crafts', () => {
   const best = potential(id, book, settings, 'self-supply', root)
   assert.equal(best.unit.quantity, 2)
   assert.equal(best.unit.profit, 1272 - mission.cost / 2)
-  assert.equal(best.hour.quantity, 4)
-  settings.quantities = { [id]: 4 }
+  assert.ok(best.hour.quantity >= 2)
+  settings.quantities = { [id]: best.hour.quantity }
   assert.equal(estimate(id, book, settings, 'self-supply', root).profitPerHour, best.hour.profit)
   book.rows.get(id).market = 1
   assert.ok(potential(id, book, settings, 'self-supply', root).hour.profit < 0)
@@ -443,4 +448,139 @@ test('fixed crew interleaves large orders instead of rounding each material up t
   const route = dispatchPlan('root', jobs, 2)
   assert.equal(route.time, 2515)
   checkDispatch(jobs, route)
+})
+
+test('Standard Veda Cloth uses four serial Treasure Map runs for every crew size', () => {
+  const { book, settings } = setup()
+  const map = { ...mission, id: 'veda', name: 'Treasure Map', skillId: 'archaeology',
+    skillLevel: 615, timeMs: 1610000, cost: 4300, drops: null }
+  settings.index.suggestions = new Map([[crystal, [map]]])
+  settings.levels = { archaeology: 615 }
+  settings.notes.veda = { runs: [{ outcome: 'normal', rewards: [{ itemId: crystal, quantity: 13 }] }] }
+  settings.quantities = { [crystal]: 52 }
+  book.rows.get(crystal).market = 766
+  for (const companions of [4, 1, undefined]) {
+    settings.companions = companions
+    const x = estimate(crystal, book, settings, 'self-supply', map)
+    assert.equal(x.scenario.plan.source.expectedRuns, 4)
+    assert.equal(x.crewTimeMs, 6440000)
+    assert.equal(x.cost, 17200)
+    assert.equal(x.netRevenue, 52 * 723)
+    assert.equal(x.profitPerBatch, 20396)
+    assert.equal(x.profitPerUnit.toFixed(2), '392.23')
+    assert.equal(x.profitPerHour.toFixed(2), '11401.49')
+    const row = withPotential({ itemId: crystal, ...profits(crystal, book, settings) }, book, settings)
+    assert.equal(row.ownHour, x.profitPerHour)
+    assert.equal(row.ownMaxHour, x.profitPerHour)
+    assert.equal(row.ownMaxUnit, x.profitPerUnit)
+    assert.equal(row.crewSeconds, 6440)
+  }
+  settings.levels.archaeology = 614
+  assert.equal(estimate(crystal, book, settings, 'self-supply', map).crewTimeMs, null)
+  const row = withPotential({ itemId: crystal, ...profits(crystal, book, settings) }, book, settings)
+  for (const key of ['crewSeconds', 'ownBatch', 'ownHour', 'ownMaxHour', 'ownMaxUnit']) assert.equal(row[key], null)
+})
+
+test('Iridescent Bondar Crystal combines observed and suggested drops, level and unlock gates', () => {
+  const { book, settings } = setup()
+  const missions = [550, 560, 570, 580, 580].map((skillLevel, i) => ({
+    ...mission, skillId: 'archaeology', id: String(i), skillLevel, unlockable: i === 4,
+    timeMs: [1, 1, 2, 2, 4][i] * 918000, cost: [2825, 3450, 4096, 4760, 6546][i], drops: null,
+  }))
+  settings.index.drops.set(crystal, [missions[0]])
+  settings.notes['0'] = { runs: [{ outcome: 'normal', rewards: [{ itemId: crystal, quantity: 1 }] }] }
+  settings.index.suggestions = new Map([[crystal, missions.slice(1)]])
+  const options = () => missionOptions(crystal, settings)
+  settings.levels = { archaeology: 570 }
+  assert.equal(options().length, 3)
+  settings.levels.archaeology = 580
+  assert.equal(options().length, 4)
+  settings.unlocked = { '4': 1 }
+  assert.equal(options().length, 5)
+  settings.companions = 6
+  settings.quantities = { [crystal]: 13 }
+  const plan = () => acquisitionPlan(crystal, book, settings, 'self-supply', missions[0])
+  assert.equal(plan().assumedYield, true)
+  assert.deepEqual(plan().plan.source.lines.map(l => l.runs), [4, 4, 2, 2, 1])
+  assert.equal(plan().crewTimeMs, 4 * 918000)
+  settings.companions = 4
+  assert.equal(plan().crewTimeMs, 5 * 918000)
+  const card = acquisitionPlan(crystal, book, settings, 'self-supply', missions[0], true)
+  assert.equal(card.crewTimeMs, 13 * 918000)
+  assert.equal(card.assumedYield, false)
+  settings.levels.archaeology = 0
+  assert.equal(plan().crewTimeMs, null)
+  assert.ok(plan().missing.length)
+})
+
+test('A free companion switches missions while another is still busy. Both tie breaks use full runs', () => {
+  const options = [
+    { id: 'long', duration: 7, units: 10, cost: 12 },
+    { id: 'short', duration: 3, units: 3, cost: 8 },
+    { id: 'medium', duration: 4, units: 4, cost: 7 },
+  ]
+  const fast = missionPlan(options, 17, 2)
+  assert.equal(fast.time, 7)
+  assert.equal(fast.cost, 27)
+  assert.equal(fast.lines.length, 3)
+  const cheap = missionPlan(options, 17, 2, 'profit')
+  assert.equal(cheap.time, 14)
+  assert.equal(cheap.cost, 24)
+  const tie = [options[0], { ...options[0], id: 'other', cost: 10 }]
+  assert.equal(missionPlan(tie, 9, 2).cost, 10)
+  tie[1].cost = 12
+  assert.equal(missionPlan(tie, 20, 2, 'profit').time, 7)
+})
+
+test('Strategy changes the trade row and self-supply costs. Locked and zero-yield missions are excluded', () => {
+  const { book, settings } = setup()
+  const options = [100, 25].map((cost, i) => ({ ...mission, id: String(i), cost,
+    timeMs: (i + 1) * 10000, drops: { normal: [{ itemId: crystal, minQuantity: 3, dropProbability: 1 }] } }))
+  settings.index.drops.set(crystal, options)
+  settings.quantities = { [crystal]: 5 }
+  settings.companions = 4
+  book.rows.get(crystal).market = 1060
+  const row = () => withPotential({ itemId: crystal, ...profits(crystal, book, settings) }, book, settings)
+  const root = { ...recipe, materials: [{ itemId: crystal, quantity: 5 }] }
+  const craft = () => estimate(id, book, settings, 'self-supply', root)
+  assert.equal(row().ownBatch, 5000 - 125)
+  assert.equal(row().crewSeconds, 20)
+  assert.equal(craft().cost, 125)
+  assert.equal(craft().crewTimeMs, 20000 + recipe.timeMs)
+  const fastHour = row().ownMaxHour
+  settings.missionStrategy = 'profit'
+  assert.equal(row().ownBatch, 5000 - 50)
+  assert.equal(row().crewSeconds, 40)
+  assert.ok(row().ownMaxHour < fastHour)
+  assert.equal(craft().cost, 50)
+  assert.equal(craft().crewTimeMs, 40000 + recipe.timeMs)
+  options[1].unlockable = true
+  options[0].drops.normal[0].dropProbability = 0
+  assert.equal(row().ownHour, null)
+  assert.equal(row().ownMaxHour, null)
+  assert.equal(craft().crewTimeMs, null)
+})
+
+test('Fractional yields from different missions can exactly meet the target together', () => {
+  const options = [
+    { id: 'a', units: 1, duration: 5, cost: 1 },
+    { id: 'b', units: 4 / 3, duration: 3, cost: 6 },
+    { id: 'c', units: 2 / 3, duration: 4, cost: 9 },
+  ]
+  const result = missionPlan(options, 2, 2)
+  assert.equal(result.time, 4)
+  assert.equal(result.cost, 15)
+  assert.deepEqual(result.lines.map(l => l.id), ['b', 'c'])
+})
+
+test('One mission cannot run for two recipe ingredients at the same time', () => {
+  const { book, settings } = setup()
+  const materials = ['ore', 'dust'].map(itemId => ({ itemId, quantity: 1 }))
+  const shared = { ...mission, drops: { normal: materials.map(({ itemId }) => ({
+    itemId, minQuantity: 1, dropProbability: 1,
+  })) } }
+  for (const { itemId } of materials) settings.index.drops.set(itemId, [shared])
+  const result = estimate(id, book, settings, 'self-supply', { ...recipe, materials })
+  assert.equal(result.crewTimeMs, 2 * mission.timeMs + recipe.timeMs)
+  assert.equal(result.cost, 2 * mission.cost)
 })

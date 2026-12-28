@@ -129,7 +129,11 @@ export function potential(id: string, book: Book, settings: Settings,
   const sources = [...base.jobs].filter(([, job]) => job.lines)
   const craft = 'output' in root
   const options = craft || single ? [] : missionOptions(id, settings)
-  if (sources.length && (craft || options.length > 1)) {
+  const equalYield = options.every(o => o.units === options[0].units)
+  const cheapest = Math.min(...options.map(o => o.cost))
+  const onlyCheapest = settings.missionStrategy === 'profit' && equalYield &&
+    options.filter(o => o.cost === cheapest).length === 1
+  if (sources.length && (craft || (options.length > 1 && !onlyCheapest))) {
     // Different mission mixes can win at adjacent quantities. A single
     // no-waste period no longer proves either ceiling. Compare attainable
     // plans and mark the search as sampled unless a bound is reached.
