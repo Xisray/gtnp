@@ -235,8 +235,8 @@ export function IncomeDialog({ data, server, action, close }: Props & { action: 
                     <Checkbox label="Sold" checked={row.status === 'sold'}
                       onChange={sold => update(row.id, { status: sold ? 'sold' : 'listed', soldAt: sold ? currentMinute() : undefined })} />
                   </div>
-                  <div className="grid items-end gap-2 sm:grid-cols-[11rem_1fr_1fr]">
-                    <Choice label="Duration" options={durationOptions} value={String(row.hours)}
+                  <div className="grid items-end gap-2 sm:grid-cols-[11.5rem_minmax(0,1fr)_minmax(0,1fr)]">
+                    <Choice label="Duration" className="text-[13px]" options={durationOptions} value={String(row.hours)}
                       onChange={value => update(row.id, { hours: value ? Number(value) : 48 })} />
                     <IncomeTime label="Listed at" required value={row.listedAt} max={row.soldAt}
                       change={listedAt => update(row.id, { listedAt })} />

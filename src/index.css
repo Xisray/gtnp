@@ -69,6 +69,26 @@
   --font-display: RestoreRgBold, "Russo One", var(--font-sans);
 }
 
+.income-calendar {
+  inset: 0;
+  margin: auto;
+}
+
+@supports (top: anchor(bottom)) {
+  .income-calendar {
+    inset: auto;
+    margin: 0;
+    left: clamp(0.5rem, anchor(left), 100vw - 20.5rem);
+    top: calc(anchor(bottom) + 4px);
+    position-try-fallbacks: flip-block, --calendar-center;
+  }
+}
+
+@position-try --calendar-center {
+  inset: 0;
+  margin: auto;
+}
+
 @layer base {
   html {
     color-scheme: dark;
