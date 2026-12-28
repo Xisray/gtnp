@@ -2,6 +2,15 @@ import { estimateUnitPrice, unitSale } from './profit.ts'
 
 export type Purchase = { item: string; quantity: number; total: number }
 
+export const durations = [
+  { hours: 12, label: '12 hours', fee: 100 },
+  { hours: 24, label: '1 day', fee: 125 },
+  { hours: 48, label: '2 days', fee: 250 },
+  { hours: 72, label: '3 days', fee: 500 },
+  { hours: 168, label: '7 days', fee: 1000 },
+]
+export type IncomeStatus = Entry['status'] | 'expired'
+
 export type Entry = {
   purchases?: Purchase[]
   // Partial sales retain the original purchase lines and occupy a slice of the crafted batch.
@@ -12,8 +21,38 @@ export type Entry = {
   price: number
   quantity: number
   status: 'listed' | 'sold'
+  listedAt?: number
+  soldAt?: number
+  hours?: number
+  // The first partial sale carries the original listing fee.
+  feeAlreadyCounted?: boolean
   // The amount entered by the user is either a unit price (default) or a batch payout.
   basis?: 'unit' | 'net'
+}
+
+export function migrateIncome(entries: Entry[], now: number) {
+  return entries.map(row => row.listedAt === undefined ? { ...row, listedAt: now, hours: 48 } : row)
+}
+
+export function listingFee(entry: Entry) {
+  return entry.feeAlreadyCounted ? 0 : durations.find(d => d.hours === entry.hours)?.fee ?? 0
+}
+
+export function expiresAt(entry: Entry) {
+  if (entry.listedAt !== undefined && entry.hours) return entry.listedAt + entry.hours * 3600000
+}
+
+export function incomeStatus(entry: Entry, now: number): IncomeStatus {
+  if (entry.status === 'sold') return 'sold'
+  return (expiresAt(entry) ?? Infinity) <= now ? 'expired' : 'listed'
+}
+
+export function eventTime(entry: Entry) {
+  return entry.status === 'sold' ? entry.soldAt : entry.listedAt
+}
+
+function validTime(time: number) {
+  return Number.isSafeInteger(time) && time >= 0 && time < 253402300800000
 }
 
 function positive(value: number) {
@@ -38,7 +77,7 @@ export function expenses(entry: Entry, quantity = entry.quantity) {
 }
 
 export function profit(entry: Entry, quantity = entry.quantity) {
-  return netTotal(entry, quantity) - expenses(entry, quantity)
+  return netTotal(entry, quantity) - expenses(entry, quantity) - listingFee(entry)
 }
 
 function valid(entry: Entry) {
@@ -46,6 +85,11 @@ function valid(entry: Entry) {
     typeof entry.item === 'string' && entry.item.trim() &&
     typeof entry.server === 'string' && entry.server.trim() &&
     ['listed', 'sold'].includes(entry.status) &&
+    (entry.listedAt === undefined ? entry.hours === undefined :
+      validTime(entry.listedAt) && durations.some(d => d.hours === entry.hours)) &&
+    (entry.soldAt === undefined || (entry.status === 'sold' && validTime(entry.soldAt) &&
+      entry.listedAt !== undefined && entry.soldAt >= entry.listedAt)) &&
+    (entry.feeAlreadyCounted === undefined || typeof entry.feeAlreadyCounted === 'boolean') &&
     (entry.basis === undefined || entry.basis === 'unit' || entry.basis === 'net') &&
     positive(entry.price) && positive(entry.quantity) && validPurchases(entry) &&
     (entry.basis === 'net' || Number.isSafeInteger(entry.price * entry.quantity))
@@ -61,7 +105,7 @@ export function parseEntries(raw: string | null): Entry[] {
 
 export function validateBatch(entries: Entry[]) {
   const index = entries.findIndex(entry => !valid(entry))
-  if (index >= 0) throw Error(`Row ${index + 1}: check the item, server, quantity, price and purchases. Use positive whole numbers within the supported range.`)
+  if (index >= 0) throw Error(`Row ${index + 1}: check the item, server, dates, duration, quantity, price and purchases.`)
   return entries.map(entry => ({
     ...entry, item: entry.item.trim(), server: entry.server.trim(),
     ...(entry.purchases && { purchases: entry.purchases.map(p => ({ ...p, item: p.item.trim() })) }),
@@ -103,7 +147,7 @@ function normalized(value: string) {
 
 export function groupHistory(rows: Entry[]) {
   const groups = new Map<string, Entry[]>()
-  for (const row of rows) {
+  for (const row of rows.toSorted((a, b) => (eventTime(b) ?? -1) - (eventTime(a) ?? -1))) {
     const key = normalized(row.item)
     const group = groups.get(key)
     if (group) group.push(row)
@@ -112,27 +156,41 @@ export function groupHistory(rows: Entry[]) {
   return groups
 }
 
-export function incomeView(entries: Entry[], server: string | null, search: string, status: Entry['status'] | null = null) {
+export function incomeView(entries: Entry[], server: string | null, search: string, status: IncomeStatus | null = null,
+  now = Date.now(), from?: number, to?: number) {
   const query = normalized(search)
-  const rows = entries.filter(entry =>
-    (!status || entry.status === status) && (!server || entry.server === server) && normalized(entry.item).includes(query))
+  const rows = entries.filter(entry => {
+    const time = eventTime(entry)
+    return (!status || incomeStatus(entry, now) === status) && (!server || entry.server === server) &&
+      normalized(entry.item).includes(query) &&
+      (from === undefined || (time !== undefined && time >= from)) &&
+      (to === undefined || (time !== undefined && time < to + 60000))
+  })
   let net = 0, listed = 0, potential = 0
   for (const row of rows) {
     if (row.status === 'sold') net += profit(row)
     else {
-      listed += row.quantity
-      potential += profit(row)
+      net -= listingFee(row)
+      if (incomeStatus(row, now) === 'listed') {
+        listed += row.quantity
+        potential += profit(row)
+      }
     }
   }
   return { rows, net, listed, potential }
 }
 
-export function sell(entry: Entry, quantity: number): Entry[] {
+export function sell(entry: Entry, quantity: number, soldAt = Date.now()): Entry[] {
   if (entry.status !== 'listed' || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > entry.quantity)
     throw Error('Choose a quantity within the listed amount.')
   const sold: Entry = { ...entry, quantity, status: 'sold' }
+  if (entry.listedAt !== undefined) {
+    if (!validTime(soldAt) || soldAt < entry.listedAt) throw Error('Sale time must be on or after listing time.')
+    sold.soldAt = soldAt
+  }
   if (quantity === entry.quantity) return [sold]
   const remaining = { ...entry, quantity: entry.quantity - quantity }
+  if (entry.hours) remaining.feeAlreadyCounted = true
   if (entry.purchases?.length) {
     sold.batch = entry.batch ?? { start: 0, size: entry.quantity }
     remaining.batch = { ...sold.batch, start: sold.batch.start + quantity }

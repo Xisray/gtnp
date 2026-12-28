@@ -3,10 +3,53 @@ import assert from 'node:assert/strict'
 import { indexMaterials, itemKey, purchaseCatalog, suggestedPrice } from '../src/useItemCatalog.ts'
 import { planPurchases } from '../src/purchasePlan.ts'
 import { unitSale } from '../src/profit.ts'
+import { expiresAt, incomeStatus, listingFee, migrateIncome } from '../src/income.ts'
 import { expenses, profit, fromUnitDraft, income, incomeView, groupHistory, netTotal, parseEntries, revise, sell, toUnitDraft, unitAmounts, validateBatch } from '../src/income.ts'
 
 const listed = { id: '1', item: 'Crystal', server: 'Star Forge', price: 250, quantity: 3, status: 'listed' }
 const sold = { id: '2', item: 'Metal', server: 'Darth Malgus', price: 125, quantity: 5, status: 'sold' }
+
+const start = Date.UTC(2026, 11, 28, 12, 30)
+const hour = 3600000
+
+test('First open dates old records once without inventing a sale time', () => {
+  const rows = migrateIncome([listed, sold], start)
+  assert.deepEqual(rows, [listed, sold].map(row => ({ ...row, listedAt: start, hours: 48 })))
+  assert.deepEqual(migrateIncome(parseEntries(JSON.stringify(rows)), start + hour), rows)
+  assert.equal(incomeView(rows, null, '', 'sold', start, start).rows.length, 0)
+})
+
+test('One fee per listing, including unsold stock at the precise expiry boundary', () => {
+  for (const [hours, fee] of [[12, 100], [24, 125], [48, 250], [72, 500], [168, 1000]]) {
+    const row = { ...listed, listedAt: start, hours }
+    const end = start + hours * hour
+    assert.equal(expiresAt(row), end)
+    assert.equal(listingFee(row), fee)
+    assert.deepEqual(incomeView([row], null, '', 'listed', end - 1),
+      { rows: [row], net: -fee, listed: 3, potential: 708 - fee })
+    assert.deepEqual(incomeView([row], null, '', 'expired', end),
+      { rows: [row], net: -fee, listed: 0, potential: 0 })
+    assert.equal(incomeView([row], null, '', 'listed', end).rows.length, 0)
+  }
+})
+
+test('Partial sales keep individual times, charge once and filter by the relevant minute', () => {
+  const row = { ...listed, listedAt: start, hours: 48 }
+  const [first, rest] = sell(row, 1, start + hour)
+  const [second, last] = sell(rest, 1, start + 2 * hour)
+  const rows = parseEntries(JSON.stringify([first, last, second]))
+  const now = start + 3 * hour
+  assert.deepEqual(rows.map(listingFee), [250, 0, 0])
+  assert.equal(incomeView(rows, null, '', null, now).net, 472 - 250)
+  assert.deepEqual(groupHistory(rows).get('crystal'), [second, first, last])
+  assert.deepEqual(incomeView(rows, null, '', null, now, start, start).rows, [last])
+  assert.deepEqual(incomeView(rows, listed.server, 'cry', 'sold', now, start + hour, start + hour).rows, [first])
+  assert.equal(incomeStatus(first, start + 49 * hour), 'sold')
+  assert.equal(incomeView([first, second, ...sell(last, 1, now)], null, '').net, 708 - 250)
+  assert.throws(() => sell(row, 1, start - 1))
+  for (const patch of [{ hours: 13 }, { listedAt: 'bad' }, { soldAt: start - 1 }, { feeAlreadyCounted: 1 }])
+    assert.throws(() => parseEntries(JSON.stringify([{ ...first, ...patch }])))
+})
 
 test('History retains separate receipts and partial sales at the same price', () => {
   const lot = { ...listed, price: 68098, quantity: 21 }
