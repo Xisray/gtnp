@@ -23,6 +23,13 @@ function fits(lines: Allocation[], workers: number, limit: number) {
   const chains = lines.map(l => l.duration * l.runs).sort((a, b) => b - a)
   for (const chain of chains) loads[loads.indexOf(Math.min(...loads))] += chain
   if (Math.max(...loads) <= limit) return true
+  // Bound each companion's usable slots separately. A gap at the
+  // end of one timeline cannot complete a run on another timeline.
+  const units = new Set(lines.flatMap(l => [l.duration, l.duration / 2]))
+  for (const unit of units) {
+    const required = lines.reduce((n, l) => n + l.runs * Math.floor(l.duration / unit), 0)
+    if (required > workers * Math.floor(limit / unit)) return false
+  }
   const failed = new Set<string>()
   const left = lines.map(l => l.runs)
   const ends = lines.map(() => 0)
@@ -40,6 +47,21 @@ function fits(lines: Allocation[], workers: number, limit: number) {
     }
     if (work > workers * (limit - now)) return false
     if (!left.some(Boolean)) return true
+    const earliest = Math.min(next, ...ready.map(i => now + lines[i].duration))
+    if (free > ready.length && work + (free - ready.length) * (earliest - now) > workers * (limit - now)) return false
+    if (!first) {
+      for (const unit of units) {
+        let slots = free * Math.floor((limit - now) / unit)
+        for (const [i, line] of lines.entries()) {
+          if (ends[i] > now) slots += Math.floor((limit - ends[i]) / unit)
+          slots -= left[i] * Math.floor(line.duration / unit)
+        }
+        if (slots < 0) return false
+      }
+    }
+    for (const [i, line] of lines.entries()) {
+      if (ends[i] <= now && left[i] && (i < first || !free) && left[i] * line.duration > limit - earliest) return false
+    }
     const key = [now, first, ...left, ...ends.map(t => Math.max(now, t))].join()
     if (failed.has(key)) return false
     if (free) {
@@ -52,7 +74,7 @@ function fits(lines: Allocation[], workers: number, limit: number) {
         left[i]++
       }
     }
-    if (next < limit && visit(next, 0)) return true
+    if (next < limit && work + free * (next - now) <= workers * (limit - now) && visit(next, 0)) return true
     failed.add(key)
     return false
   }
@@ -66,8 +88,23 @@ function wholeRuns(needed: number, units: number, target = needed) {
     ? nearest : Math.ceil(ratio))
 }
 
+// Recipes share many material demands. Keep a bounded cache of solved
+// allocations, including observed yields and the complete eligible set.
+const plans = new Map<string, ReturnType<typeof solve>>()
+
 export function missionPlan(options: Option[], target: number, companions = Infinity,
   strategy: MissionStrategy = 'fastest') {
+  if (options.length < 2) return solve(options, target, companions, strategy)
+  const key = JSON.stringify([options, target, companions, strategy])
+  const cached = plans.get(key)
+  if (cached !== undefined) return cached
+  const result = solve(options, target, companions, strategy)
+  if (plans.size >= 2048) plans.clear()
+  plans.set(key, result)
+  return result
+}
+
+function solve(options: Option[], target: number, companions: number, strategy: MissionStrategy) {
   // For equal yields, a more expensive mission can never be part of a
   // minimum-cost plan, since the cheaper mission can run sequentially.
   if (strategy === 'profit' && options.every(o => o.units === options[0].units)) {

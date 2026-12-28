@@ -23,7 +23,7 @@ import { MarketDialog } from './components/MarketDialog'
 import { Modal } from './components/Modal'
 import { base, load, indexCrew, type Data, type Notes } from './data'
 import { withPotential } from './potential'
-import { profits, type Settings } from './profit'
+import type { Settings } from './profit'
 
 function subscribe(fn: () => void) {
   window.addEventListener('popstate', fn)
@@ -122,7 +122,6 @@ function Market({ data }: { data: Data }) {
           vendor: product.vendor,
           category: categoryLabel(product),
           ratio: r.market && r.lowest != null ? ((r.lowest - r.market) * 100) / r.market : null,
-          ...profits(r.itemId, book, settings),
         }, book, settings)
       }),
     [book, all, products, settings, index, crew],

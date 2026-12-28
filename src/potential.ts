@@ -1,7 +1,7 @@
 import type { Book } from './data'
 import type { Mission, Recipe } from './models/crew'
 import type { ProfitScenario } from './models/profit'
-import { acquisitionPlan, estimate, missionOptions, unitSale, outputUnits, type Settings } from './profit.ts'
+import { acquisitionPlan, estimate, profits, missionOptions, unitSale, outputUnits, type Settings } from './profit.ts'
 import type { Job } from './schedule'
 import { availablePaths, selectPath } from './paths.ts'
 
@@ -32,8 +32,10 @@ function hourlyValue(best: Potential | null) {
 // filtered or exported. Both metrics share the same result per strategy.
 export function withPotential<T extends { itemId: string }>(
   row: T, book: Book | undefined, settings: Settings,
-): T & PotentialColumns {
+): T & PotentialColumns & ReturnType<typeof profits> {
   const id = row.itemId
+  let result: ReturnType<typeof profits> | undefined
+  const batch = () => result ??= profits(id, book, settings)
   let buy: Potential | null | undefined
   let own: Potential | null | undefined
   function resolve(strategy: ProfitScenario['strategy']) {
@@ -44,6 +46,16 @@ export function withPotential<T extends { itemId: string }>(
   }
   return {
     ...row,
+    get assumedYield() { return batch().assumedYield },
+    get approximate() { return batch().approximate },
+    get soloSeconds() { return batch().soloSeconds },
+    get crewSeconds() { return batch().crewSeconds },
+    get buyUnit() { return batch().buyUnit },
+    get buyBatch() { return batch().buyBatch },
+    get buyHour() { return batch().buyHour },
+    get ownUnit() { return batch().ownUnit },
+    get ownBatch() { return batch().ownBatch },
+    get ownHour() { return batch().ownHour },
     get buyPotential() {
       if (buy === undefined) buy = resolve('buy-inputs')
       return buy
@@ -103,7 +115,7 @@ export function potential(id: string, book: Book, settings: Settings,
   if (book.rows.get(id)?.market == null) return null
   function at(quantity: number) {
     const s = { ...settings, quantities: { [id]: quantity } }
-    return estimate(id, book, s, strategy, root, acquisitionPlan(id, book, s, strategy, root, single))
+    return estimate(id, book, s, strategy, root, acquisitionPlan(id, book, s, strategy, root, single, true))
   }
   const workers = settings.companions ?? Infinity
   if (strategy === 'buy-inputs' && 'output' in root) {
@@ -138,10 +150,14 @@ export function potential(id: string, book: Book, settings: Settings,
     // no-waste period no longer proves either ceiling. Compare attainable
     // plans and mark the search as sampled unless a bound is reached.
     const step = craft ? outputUnits(root, settings) : 1
-    const limit = craft ? 16 : 64
+    // Each sample can require a separate exclusive schedule. Avoid
+    // large speculative batches when missions compete for workers.
+    const contested = sources.some(([item]) => missionOptions(item, settings).length > workers)
+    const limit = contested ? Math.max(1, Math.floor(16 / Math.max(...sources.map(([, j]) => j.runs))))
+      : craft ? 16 : 64
     const candidates = new Set<number>()
     for (let k = 1; k <= limit; k++) candidates.add(k * step)
-    if (quantity) for (const k of [1, 2, 4, 8]) candidates.add(quantity * k)
+    if (quantity && !contested) for (const k of [1, 2, 4, 8]) candidates.add(quantity * k)
     if (settings.quantities?.[id]) candidates.add(settings.quantities[id])
     for (const option of options) {
       const runs = denominator(option.units)
@@ -169,7 +185,7 @@ export function potential(id: string, book: Book, settings: Settings,
     }
     return unit ? { unit, hour, assumed: unitAssumed || hourAssumed,
       approximate: craft || !hour || hour.profit < rate - 1e-8,
-      unitApproximate: craft ? !quantity || sources.some(([item]) => missionOptions(item, settings).length > 1)
+      unitApproximate: craft ? !quantity || !candidates.has(quantity) || sources.some(([item]) => missionOptions(item, settings).length > 1)
         : unit.profit < margin - 1e-8 } : null
   }
   if (!quantity) return null

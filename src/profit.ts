@@ -81,6 +81,7 @@ export function acquisitionPlan(
   strategy: ProfitScenario['strategy'],
   root: Recipe | Mission,
   single = false,
+  totalsOnly = false,
 ) {
   const { index, notes, paths } = settings
   let cost: number | null = 0,
@@ -157,6 +158,9 @@ export function acquisitionPlan(
   }
   const plan = step(id, target ?? ('output' in root ? outputUnits(root, settings) :
     expected(root, id, notes[root.id]).units || 1), new Set(), root)
+  // A missing component already rules out self supply. Only the detail
+  // view needs allocations for the remaining branches in this case.
+  if (totalsOnly && time == null) demands.clear()
   let missionTime = 0
   for (const [itemId, { quantity, path, steps }] of demands) {
     const options = missionOptions(itemId, settings, itemId === id && (single ||
@@ -261,8 +265,8 @@ export function estimate(
 export function profits(id: string, book: Book | undefined, s: Settings) {
   const path = selectPath(availablePaths(id, s.index, s.levels, s.unlocked), s.paths[id])
   const buy = book && path && 'output' in path ? estimate(id, book, s, 'buy-inputs', path) : null
-  const own = book && path ? estimate(id, book, s, 'self-supply', path) : null
-  const timing = path && !book ? acquisitionPlan(id, book, s, 'self-supply', path) : null
+  const timing = path ? acquisitionPlan(id, book, s, 'self-supply', path, false, true) : null
+  const own = book && path && timing ? estimate(id, book, s, 'self-supply', path, timing) : null
   const solo = own?.totalTimeMs ?? timing?.time
   const crew = own?.crewTimeMs ?? timing?.crewTimeMs
   return {

@@ -345,7 +345,7 @@ function MissionSummary({ ctx, root }: { ctx: Context; root: Mission }) {
   return (
     <section className="space-y-2 rounded-md border border-[#28799a] bg-[#000d18] p-3 tabular-nums">
       <div className="flex flex-wrap justify-between gap-2 font-bold text-white">
-        <h6>Mission plan · {fmt(plan.quantity)} needed</h6>
+        <h6>Mission plan · {fmt(plan.quantity)} needed · Companions {settings.companions ?? '∞'}</h6>
         <span>{formatDuration(crewTimeMs)} · Cost {fmt(cost)} ¤</span>
       </div>
       {plan.source.lines.map(line => (

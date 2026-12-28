@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { missionPlan } from '../src/missionPlan.ts'
-import { acquisitionPlan, estimate, expected, missionOptions, profits, unitSale } from '../src/profit.ts'
+import { acquisitionPlan, estimate, expected, missionOptions, unitSale } from '../src/profit.ts'
 const { recipe, mission, quotes } = JSON.parse(readFileSync('docs/gtn-example.json', 'utf8'))
 const id = recipe.output.itemId
 const crystal = recipe.materials[2].itemId
@@ -469,7 +469,7 @@ test('Standard Veda Cloth uses four serial Treasure Map runs for every crew size
     assert.equal(x.profitPerBatch, 20396)
     assert.equal(x.profitPerUnit.toFixed(2), '392.23')
     assert.equal(x.profitPerHour.toFixed(2), '11401.49')
-    const row = withPotential({ itemId: crystal, ...profits(crystal, book, settings) }, book, settings)
+    const row = withPotential({ itemId: crystal }, book, settings)
     assert.equal(row.ownHour, x.profitPerHour)
     assert.equal(row.ownMaxHour, x.profitPerHour)
     assert.equal(row.ownMaxUnit, x.profitPerUnit)
@@ -477,7 +477,7 @@ test('Standard Veda Cloth uses four serial Treasure Map runs for every crew size
   }
   settings.levels.archaeology = 614
   assert.equal(estimate(crystal, book, settings, 'self-supply', map).crewTimeMs, null)
-  const row = withPotential({ itemId: crystal, ...profits(crystal, book, settings) }, book, settings)
+  const row = withPotential({ itemId: crystal }, book, settings)
   for (const key of ['crewSeconds', 'ownBatch', 'ownHour', 'ownMaxHour', 'ownMaxUnit']) assert.equal(row[key], null)
 })
 
@@ -540,7 +540,7 @@ test('Strategy changes the trade row and self-supply costs. Locked and zero-yiel
   settings.quantities = { [crystal]: 5 }
   settings.companions = 4
   book.rows.get(crystal).market = 1060
-  const row = () => withPotential({ itemId: crystal, ...profits(crystal, book, settings) }, book, settings)
+  const row = () => withPotential({ itemId: crystal }, book, settings)
   const root = { ...recipe, materials: [{ itemId: crystal, quantity: 5 }] }
   const craft = () => estimate(id, book, settings, 'self-supply', root)
   assert.equal(row().ownBatch, 5000 - 125)
@@ -583,4 +583,19 @@ test('One mission cannot run for two recipe ingredients at the same time', () =>
   const result = estimate(id, book, settings, 'self-supply', { ...recipe, materials })
   assert.equal(result.crewTimeMs, 2 * mission.timeMs + recipe.timeMs)
   assert.equal(result.cost, 2 * mission.cost)
+})
+
+test('Loading the market with four companions defers plans until a row needs one', () => {
+  const { book, settings } = setup()
+  settings.companions = 4
+  settings.index.drops.set(crystal, [mission])
+  let reads = 0
+  Object.defineProperty(settings.notes, mission.id, { get() { reads++; return undefined } })
+  const rows = Array.from({ length: 1000 }, () => withPotential({ itemId: crystal }, book, settings))
+  assert.equal(reads, 0)
+  assert.equal(rows[0].crewSeconds, mission.timeMs / 1000)
+  const first = reads
+  assert.ok(first > 0)
+  assert.equal(rows[0].soloSeconds, rows[0].crewSeconds)
+  assert.equal(reads, first)
 })
