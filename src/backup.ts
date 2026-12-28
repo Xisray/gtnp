@@ -6,7 +6,7 @@ export const sections = {
   crew: 'Companions',
   presets: 'Market presets',
   levels: 'Profession levels',
-  missions: 'Mission observations',
+  missions: 'Mission observations and unlocks',
   yields: 'Crafting yields',
   columns: 'Column order and visibility',
   income: 'Income',
@@ -103,7 +103,7 @@ export function prepareImport(raw: string) {
     const section = sectionOf(key)
     if (!section || !valid(section, key, value)) throw Error('Invalid section')
     const patch = section === 'missions' || section === 'yields' ? ' · ' + key.split(':')[1] : ''
-    labels.add(sections[section] + patch)
+    labels.add(key === 'gtnp:unlocked' ? 'Mission unlocks' : sections[section] + patch)
     return { key, raw: JSON.stringify(value) }
   })
   if (!changes.length) throw Error('Empty backup')

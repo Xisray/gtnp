@@ -16,6 +16,7 @@ function storage(initial) {
 
 const saved = {
   'gtnp:crew': { companions: 8 },
+  'gtnp:unlocked': { '123': 1 },
   'gtnp:presets': [{ name: 'Тест', search: 'q=ore', multi: false, pinned: true, hidden: [], columnOrder: ['name'] }],
   'gtnp:profession-levels': { archaeology: 0, slicing: 700 },
   'gtnp:8.0.0c': {
@@ -31,7 +32,8 @@ const saved = {
 test('All saved sections round-trip without unrelated browser data', () => {
   const source = storage({ ...saved, other: 42, 'gtnp:unknown': 'private' })
   const backup = prepareImport(exportData(source, Object.keys(sections)))
-  assert.equal(backup.labels.length, 7)
+  assert.equal(backup.labels.length, 8)
+  assert.ok(backup.labels.includes('Mission unlocks'))
   const target = storage({})
   backup.apply(target)
   assert.deepEqual(target.data, storage(saved).data)
