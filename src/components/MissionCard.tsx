@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { ProfitPotential } from './ProfitPotential'
-import { meetsLevel } from '../paths'
+import { Checkbox } from './Checkbox'
+import { available, meetsLevel } from '../paths'
 import { formatDuration } from '../duration'
 import type { Mission, MissionDrop } from '../models/crew'
 import type { Context } from './Acquisition'
@@ -78,7 +79,8 @@ export function MissionCard({
   const drop = normal.find((d) => d.itemId === item.id)
   const others = normal.filter((d) => d.itemId !== item.id)
   const critical = m.drops?.exceptional ?? []
-  const timing = acquisitionPlan(item.id, book, settings, 'self-supply', m)
+  const eligible = available(m, settings.levels, settings.unlocked)
+  const timing = acquisitionPlan(item.id, book, settings, 'self-supply', m, true)
   const result = book && estimate(item.id, book, settings, 'self-supply', m, timing)
   const { plan } = timing
   const runs = plan.source.type === 'mission' ? plan.source.expectedRuns : null
@@ -100,19 +102,15 @@ export function MissionCard({
             {match === 'name' && ' · Named reward'}
             {match === 'type' && ' · Suggested'}
             {m.deprecated && ' · Deprecated'}
-            {m.unlockable && ' · Unlock required'}
+            {m.unlockable && (settings.unlocked?.[m.id] ? ' · Unlocked' : ' · Unlock required')}
           </span>
         </span>
         <span className="col-span-2 grid grid-cols-3 gap-2 max-sm:border-t max-sm:border-[#20506b] max-sm:pt-2 sm:col-span-1">
           <Stat label="Run cost">{fmt(m.cost)} ¤</Stat>
           <Stat label="Duration">{formatDuration(duration)}</Stat>
-          <Stat label="Profit / hour">
-            {hourly == null ? (
-              '—'
-            ) : (
-              <span className={hourly < 0 ? 'text-[#ff9285]' : 'text-[#75eab0]'}>{fmt(hourly)} ¤</span>
-            )}
-          </Stat>
+          {eligible && hourly != null && <Stat label="Profit / hour">
+            <span className={hourly < 0 ? 'text-[#ff9285]' : 'text-[#75eab0]'}>{fmt(hourly)} ¤</span>
+          </Stat>}
         </span>
       </summary>
       <div className="grid items-start gap-3 p-3 lg:grid-cols-2">
@@ -121,6 +119,10 @@ export function MissionCard({
             <h5 className="font-sans text-base font-bold text-[#ffbb29]">Normal success</h5>
             <span className="text-[13px] text-[#9bc6df]">{m.rewardText}</span>
           </div>
+          {m.unlockable && (
+            <Checkbox label="Mission unlocked" checked={!!settings.unlocked?.[m.id]}
+              onChange={checked => ctx.unlock(m.id, checked)} />
+          )}
           <Reward ctx={ctx} id={item.id} drop={drop} />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Stat label="Yield / normal run">
@@ -160,7 +162,7 @@ export function MissionCard({
           )}
         </div>
 
-        <div className="min-w-0 space-y-2 rounded-md border border-[#194460] bg-[#000d18] p-3">
+        {eligible && <div className="min-w-0 space-y-2 rounded-md border border-[#194460] bg-[#000d18] p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Tooltip text="The estimate assigns the full mission cost to this item. Adding estimates for different rewards would count that cost twice.">
               <button
@@ -174,15 +176,15 @@ export function MissionCard({
               <span className="text-[13px] text-[#9bc6df]">Payout / batch {fmt(result?.netRevenue)} ¤</span>
             )}
           </div>
-          <p>
+          {runs != null && <p>
             {fmt(runs)} runs · {fmt(plan.quantity)} units for sale
             {timing.crewTimeMs != null && (
               <>
                 {' '}
-                · Crew ({settings.companions ?? 'minimum ' + fmt(runs)}) {formatDuration(timing.crewTimeMs)}
+                · Sequential runs {formatDuration(timing.crewTimeMs)}
               </>
             )}
-          </p>
+          </p>}
           {result && result.profitPerBatch != null && (
             <>
               <div className="grid grid-cols-2 gap-3 border-y border-[#16364c] py-2">
@@ -196,7 +198,7 @@ export function MissionCard({
               </p>
             </>
           )}
-          <ProfitPotential ctx={ctx} root={m} strategy="self-supply" />
+          <ProfitPotential single ctx={ctx} root={m} strategy="self-supply" />
           {drop?.dropProbability === 1 &&
             drop.minQuantity != null &&
             drop.minQuantity !== drop.maxQuantity &&
@@ -221,7 +223,7 @@ export function MissionCard({
             result?.scenario.saleUnitPrice == null && <p>No market price on {book.server.name}.</p>
           )}
           {!duration && <p>Enter a duration in observations to calculate hourly profit.</p>}
-        </div>
+        </div>}
         <div className="lg:col-span-2">{selection}</div>
       </div>
       {(m.description || m.discoveryItemIds.length > 0) && (

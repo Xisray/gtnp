@@ -87,15 +87,17 @@ export function professions(
   index: ReturnType<typeof indexCrew>,
   skills: Data['crew']['skills'],
   levels?: Levels,
+  unlocked?: Record<string, number>,
 ) {
   const acquired = new Set<string>()
   const used = new Set<string>()
   const displayed = new Set<string>()
   if (product.skillId) displayed.add(product.skillId)
-  for (const group of [index.outputs.get(product.id), index.drops.get(product.id), index.gathering?.get(product.id)]) {
+  for (const group of [index.outputs.get(product.id), index.drops.get(product.id), index.suggestions?.get(product.id), index.gathering?.get(product.id)]) {
     for (const source of group ?? []) {
       if ('deprecated' in source && source.deprecated) continue
       displayed.add(source.skillId)
+      if ('unlockable' in source && source.unlockable && !unlocked?.[source.id]) continue
       if (meetsLevel(source, levels)) acquired.add(source.skillId)
     }
   }

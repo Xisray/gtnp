@@ -80,12 +80,16 @@ function Market({ data }: { data: Data }) {
     setCompanions(n)
     localStorage.setItem('gtnp:crew', JSON.stringify({ companions: n }))
   }
+  const [unlocked, setUnlocked] = useState(() => readCounts('gtnp:unlocked'))
+  const [missionStrategy, setMissionStrategy] = useState<Settings['missionStrategy']>('fastest')
   const [levels, saveLevels] = useLevels()
   const paths = get('paths')
   const settings: Settings = useMemo(
     () => ({
       index,
       levels,
+      unlocked,
+      missionStrategy,
       patch: crew.patch,
       companions,
       quantities,
@@ -98,7 +102,7 @@ function Market({ data }: { data: Data }) {
           .map((x) => x.split('.')),
       ),
     }),
-    [index, crew, notes, paths, levels, companions, quantities, craftYields],
+    [index, crew, notes, paths, levels, unlocked, missionStrategy, companions, quantities, craftYields],
   )
   const rows = useMemo(
     () =>
@@ -111,7 +115,7 @@ function Market({ data }: { data: Data }) {
           grade: product.grade,
           rating: product.rating,
           quality: product.quality,
-          ...professions(product, index, crew.skills, settings.levels),
+          ...professions(product, index, crew.skills, settings.levels, settings.unlocked),
           fqn: product.fqn,
           product,
           name: product.name ?? 'Unknown item',
@@ -329,6 +333,14 @@ function Market({ data }: { data: Data }) {
             book={book}
             settings={settings}
             changeCrew={changeCrew}
+            changeStrategy={setMissionStrategy}
+            unlock={(mission, checked) => {
+              const next = { ...unlocked }
+              if (checked) next[mission] = 1
+              else delete next[mission]
+              setUnlocked(next)
+              localStorage.setItem('gtnp:unlocked', JSON.stringify(next))
+            }}
             changeQuantity={n => {
               const next = { ...quantities }
               if (n) next[id] = n

@@ -1,3 +1,4 @@
+import { usesMissions } from '../schedule'
 import { useCrewTime } from './CrewPlan'
 import { ProfitPotential } from './ProfitPotential'
 import { Input } from './Input'
@@ -23,6 +24,8 @@ export type Context = {
   item: Product
   book?: Book
   settings: Settings
+  changeStrategy: (strategy: NonNullable<Settings['missionStrategy']>) => void
+  unlock: (id: string, checked: boolean) => void
   changeCrew: (n?: number) => void
   changeQuantity: (n?: number) => void
   changeYield: (id: string, n?: number) => void
@@ -80,7 +83,7 @@ function Result({ value, ctx, recipe }: { value: ProfitEstimate; ctx: Context; r
         </Tooltip>
         {profitPerHour != null && (
           <strong className={profitPerHour < 0 ? 'text-[#ff9285]' : 'text-[#75eab0]'}>
-            {fmt(profitPerHour)} ¤ / hour
+            {!value.exact && '≈ '}{fmt(profitPerHour)} ¤ / hour
           </strong>
         )}
       </div>
@@ -134,17 +137,12 @@ export function Acquisition(ctx: Context) {
   const recipes = s.index.outputs.get(id) ?? [],
     used = s.index.inputs.get(id) ?? [],
     confirmed = s.index.drops.get(id) ?? []
-  const suggestions = data.crew.missions.flatMap((m) => {
-    if (confirmed.includes(m)) return []
-    const match = missionMatch(item, m)
-    return match ? [{ m, match }] : []
-  })
+  const suggestions = (s.index.suggestions.get(id) ?? []).map(m => ({ m, match: missionMatch(item, m) }))
   const missions = [...confirmed.map((m) => ({ m, match: undefined })), ...suggestions]
   const locations = data.crew.locations.filter((l) => l.itemId === id)
-  const eligible = availablePaths(id, s.index, s.levels)
-  const paths = eligible.length
-    ? eligible
-    : suggestions.map((x) => x.m).filter((m) => !m.deprecated && meetsLevel(m, s.levels))
+  const paths = availablePaths(id, s.index, s.levels, s.unlocked)
+  const eligible = paths.filter((x): x is Mission => !('output' in x))
+  const selected = selectPath(eligible, s.paths[id]) as Mission | undefined
   const price = book?.rows.get(id)?.market
   const sale = price == null ? null : unitSale(price)
   const active = selectPath(paths, s.paths[id])
@@ -182,8 +180,17 @@ export function Acquisition(ctx: Context) {
             onChange={ctx.changeQuantity}
           />
           <Count label="Companions" placeholder="∞" value={s.companions} onChange={ctx.changeCrew} />
+          <div role="group" aria-label="Mission strategy" className="flex flex-wrap gap-1">
+            {(['fastest', 'profit'] as const).map(mode => (
+              <Button key={mode} aria-pressed={s.missionStrategy === mode}
+                className="aria-pressed:border-cyan-300 aria-pressed:bg-[#0b4059]"
+                onClick={() => ctx.changeStrategy(mode)}>
+                {mode === 'fastest' ? 'Fastest acquisition' : 'Maximum profit'}
+              </Button>
+            ))}
+          </div>
           <p className="text-xs text-[#95bdd3]">
-            Blank means unlimited companions. Hourly profit uses crew time.
+            Blank means unlimited companions. Each mission runs once at a time. Strategy applies to all mission plans and self supply.
           </p>
         </div>
       )}
@@ -213,6 +220,13 @@ export function Acquisition(ctx: Context) {
           <h5 className="font-sans text-base font-bold text-[#ffbb29]">
             Crew missions ({fmt(missions.length)})
           </h5>
+          {selected ? <MissionSummary ctx={ctx} root={selected} /> : (
+            <p className="text-amber-200">No missions available.
+              {missions.some(({ m }) => !meetsLevel(m, s.levels)) && ' Check profession levels.'}
+              {missions.some(({ m }) => m.unlockable && !s.unlocked?.[m.id]) && ' Some missions require unlocking.'}
+              {missions.every(({ m }) => m.deprecated) && ' All missions are deprecated.'}
+            </p>
+          )}
           {suggestions.length > 0 && (
             <p className="text-[13px] text-[#9bc6df]">
               Matched by reward name or type. Record a normal run to estimate unpublished drops.
@@ -225,7 +239,7 @@ export function Acquisition(ctx: Context) {
               m={m}
               match={match}
               expanded={active ? active.id === m.id : i === 0}
-              selection={select(m)}
+              selection={recipes.length ? select(m) : null}
               edit={() => set(m)}
             />
           ))}
@@ -320,6 +334,43 @@ export function Acquisition(ctx: Context) {
   )
 }
 
+function MissionSummary({ ctx, root }: { ctx: Context; root: Mission }) {
+  const { item: { id }, book, settings } = ctx
+  const timing = acquisitionPlan(id, book, settings, 'self-supply', root)
+  const { plan, cost, crewTimeMs } = timing
+  if (plan.source.type !== 'mission') return (
+    <p className="text-amber-200">No available mission has both a positive yield and a known duration. Check observations.</p>
+  )
+  const result = book && estimate(id, book, settings, 'self-supply', root, timing)
+  return (
+    <section className="space-y-2 rounded-md border border-[#28799a] bg-[#000d18] p-3 tabular-nums">
+      <div className="flex flex-wrap justify-between gap-2 font-bold text-white">
+        <h6>Mission plan · {fmt(plan.quantity)} needed</h6>
+        <span>{formatDuration(crewTimeMs)} · Cost {fmt(cost)} ¤</span>
+      </div>
+      {plan.source.lines.map(line => (
+        <div key={line.id} className="flex flex-wrap justify-between gap-x-3">
+          <span>{line.name} × {fmt(line.runs)}</span>
+          <span>{fmt(line.units * line.runs)} expected · {fmt(line.cost * line.runs)} ¤
+            {line.assumed && <span className="text-amber-200"> · Assuming 1 unit per run</span>}
+          </span>
+        </div>
+      ))}
+      {result?.profitPerBatch != null && (
+        <dl className="flex flex-wrap justify-between gap-2 border-t border-[#195473] pt-2">
+          {([['Profit / batch', result.profitPerBatch], ['Profit / unit', result.profitPerUnit],
+            ['Profit / hour', result.profitPerHour]] as const).map(([label, value]) => (
+            <div key={label}><dt className="text-xs text-[#95bdd3]">{label}</dt>
+              <dd className={value != null && value < 0 ? 'text-red-300' : 'text-emerald-300'}>{fmt(value)} ¤</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <ProfitPotential ctx={ctx} root={root} strategy="self-supply" />
+    </section>
+  )
+}
+
 function RecipeCard({
   ctx,
   r,
@@ -338,7 +389,7 @@ function RecipeCard({
     settings: s,
   } = ctx
   const base = acquisitionPlan(id, book, s, 'self-supply', r)
-  const search = base.time != null && (s.companions == null || !base.exact)
+  const search = base.time != null && !usesMissions(base.jobs) && (s.companions == null || !base.exact)
   const result = useCrewTime(id, base.jobs, search, s.companions)
   const pending = search && !result?.route && !base.exact
   const timing = {
@@ -393,7 +444,7 @@ function RecipeCard({
         <span>
           Crew ({s.companions ?? (result?.route ? 'minimum ' + fmt(result.route.workers) : '∞')}){' '}
           <strong role="status">
-            {pending ? (result ? 'Calculation failed' : 'Calculating…') : formatDuration(timing.crewTimeMs)}
+            {pending ? (result ? 'Calculation failed' : 'Calculating…') : (timing.exact || !timing.crewTimeMs ? '' : '≈ ') + formatDuration(timing.crewTimeMs)}
           </strong>
         </span>
         {base.assumedYield && (

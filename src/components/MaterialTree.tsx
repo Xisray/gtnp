@@ -106,7 +106,6 @@ export function MaterialTree({
         const row = book?.rows.get(itemId)
         const price = row?.lowest
         const craft = source.type === 'craft' ? source : null
-        const mission = source.type === 'mission' && data.crew.missions.find((m) => m.id === source.missionId)
         const name = item?.name ?? 'Unknown item'
         const tint = color(item?.quality ?? null)
         const nested = !!craft?.inputs.length
@@ -128,8 +127,8 @@ export function MaterialTree({
                       depth > 0 && fmt(quantity / runs) + ' per craft',
                     ]} />
                     {source.type === 'mission' && (source.assumed
-                      ? 'Assuming one mission per craft'
-                      : 'Yield / normal run ' + fmt(source.expectedUnitsPerRun))}
+                      ? 'Assuming 1 unit per unknown mission run'
+                      : source.lines.map(l => l.name + ' × ' + fmt(l.runs) + ' · ' + fmt(l.units) + ' per run').join(', '))}
                   </>
                 }
               >
@@ -155,11 +154,11 @@ export function MaterialTree({
                               fmt(craft.units)
                             : ' · From surplus')}
                         {source.type === 'mission' &&
-                          ' · ' + ((mission && mission.name) || 'Mission') + ' × ' + fmt(source.expectedRuns)}
+                          ' · ' + (source.lines.map(l => l.name + ' × ' + fmt(l.runs)).join(', ') || 'Included in shared supply')}
                         {craft?.assumed && <span className="block text-amber-200">Assuming 1 per craft · Open item to add yield</span>}
                         {source.type === 'mission' && source.assumed && (
                           <span className="block text-amber-200">
-                            Assuming 1 mission supplies {fmt(quantity / runs)} per craft · Open item to record a run
+                            Assuming 1 unit per unknown mission run · Open item to record a run
                           </span>
                         )}
                         {source.type === 'unknown' && <span className="text-amber-200"> · No available source</span>}

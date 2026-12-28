@@ -98,10 +98,18 @@ export function missionPlan(options: Option[], target: number, companions = Infi
       }
       if (remaining > 1e-9) return false
       const o = order[i]
-      const max = Math.min(wholeRuns(need, o.units), Math.floor(limit / o.duration),
+      // Even if all later missions run continuously, the current one
+      // must cover the remaining deficit.
+      let deficit = need
+      for (let j = i + 1; j < order.length; j++) {
+        deficit -= Math.floor(limit / order[j].duration) * order[j].units
+      }
+      const min = wholeRuns(deficit, o.units)
+      const required = wholeRuns(need, o.units)
+      const max = Math.min(required, Math.floor(limit / o.duration),
         Math.floor((workers * limit - work) / o.duration), o.cost ? Math.floor((budget - cost) / o.cost) : Infinity)
-      for (let n = max; n >= 0; n--) {
-        const rest = n === wholeRuns(need, o.units) ? 0 : need - n * o.units
+      for (let n = max; n >= min; n--) {
+        const rest = n === required ? 0 : need - n * o.units
         const spent = cost + n * o.cost
         if (rest && i + 1 === order.length) break
         const next = order[i + 1]
@@ -122,11 +130,20 @@ export function missionPlan(options: Option[], target: number, companions = Infi
   let high = cheapest ? total(cheapest, 'duration') :
     Math.min(...options.map(o => wholeRuns(target, o.units) * o.duration))
   let low = Math.max(0, Math.floor(target / bySpeed.slice(0, workers).reduce((s, o) => s + o.units / o.duration, 0)) - 1)
+  // Completion times are sums of durations. Search only their common ticks.
+  let tick = 0
+  for (const o of options) {
+    let d = o.duration
+    while (d) [tick, d] = [d, tick % d]
+  }
+  high = Math.round(high / tick)
+  low = Math.floor(low / tick)
   while (low < high) {
     const mid = low + Math.floor((high - low) / 2)
-    if (find(mid, budget, false)) high = mid
+    if (find(mid * tick, budget, false)) high = mid
     else low = mid + 1
   }
+  high *= tick
   const lines = find(high, budget, !cheapest)
   if (!lines) return null
   return { lines, time: high, cost: total(lines, 'cost'), work: total(lines, 'duration') }

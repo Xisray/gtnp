@@ -19,7 +19,7 @@ export function availablePaths(id: string, index: Index, levels?: Levels, unlock
   const known = [...(index.outputs.get(id) ?? []), ...(index.drops.get(id) ?? [])]
     .filter(x => available(x, levels, unlocked))
   const suggestions = (index.suggestions?.get(id) ?? []).filter(x => available(x, levels, unlocked))
-  return known.length && known.every(x => 'output' in x) ? known : [...known, ...suggestions]
+  return [...known, ...suggestions]
 }
 
 export function selectPath(paths: Activity[], override?: string): Activity | undefined {

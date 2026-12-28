@@ -15,6 +15,7 @@ export type Section = keyof typeof sections
 
 const fixed = new Map<string, Section>([
   ['gtnp:crew', 'crew'],
+  ['gtnp:unlocked', 'missions'],
   ['gtnp:presets', 'presets'],
   ['gtnp:profession-levels', 'levels'],
   ['gtnp:column-order', 'columns'],
@@ -53,6 +54,7 @@ function valid(section: Section, key: string, value: unknown) {
     case 'levels':
       return record(value) && Object.values(value).every(n => typeof n === 'number' && validLevel(n))
     case 'missions':
+      if (key === 'gtnp:unlocked') return record(value) && Object.entries(value).every(([id, n]) => /^\d+$/.test(id) && n === 1)
       return record(value) && Object.entries(value).every(([id, note]) =>
         /^\d+$/.test(id) && record(note) && note.missionId === id && note.patch === key.slice(5) &&
         (note.timeMs === null || count(note.timeMs)) && Array.isArray(note.runs) && note.runs.every(validRun))
