@@ -56,7 +56,7 @@ export function parseEntries(raw: string | null): Entry[] {
     key && value?.status === 'received' ? { ...value, status: 'sold', basis: 'net' } : value)
   if (!Array.isArray(entries) || !entries.every(valid) || new Set(entries.map(e => e.id)).size !== entries.length)
     throw Error('Cannot read saved income records. No changes were made.')
-  return mergeEntries(entries)
+  return entries
 }
 
 export function validateBatch(entries: Entry[]) {
@@ -101,36 +101,15 @@ function normalized(value: string) {
   return value.trim().replace(/\s+/g, ' ').toLowerCase()
 }
 
-function groupKey(entry: Entry) {
-  if (entry.purchases?.length) return JSON.stringify([entry.id])
-  const { price, payout } = unitAmounts(entry)
-  return JSON.stringify([normalized(entry.item), entry.server, entry.status, price, payout])
-}
-
-export function mergeEntries(entries: Entry[], previous: Entry[] = []) {
-  const existing = new Map(previous.map(entry => [groupKey(entry), entry.id]))
-  const groups = new Map<string, Entry>()
-  for (const entry of entries) {
-    const key = groupKey(entry)
-    const match = groups.get(key)
-    if (!match) {
-      groups.set(key, entry)
-      continue
-    }
-
-    // Keep an existing row's identity and prefer a known list price over an estimate.
-    const original = existing.get(key) === entry.id ? entry : match
-    const combined = { ...original, quantity: match.quantity + entry.quantity }
-    if (match.basis === 'net' && entry.basis === 'net') {
-      combined.price = match.price + entry.price
-    } else {
-      combined.price = match.basis === 'net' ? entry.price : match.price
-      if (combined.basis === 'net') combined.basis = 'unit'
-    }
-    if (!valid(combined)) throw Error('Combined quantity or amount exceeds the supported range.')
-    groups.set(key, combined)
+export function groupHistory(rows: Entry[]) {
+  const groups = new Map<string, Entry[]>()
+  for (const row of rows) {
+    const key = normalized(row.item)
+    const group = groups.get(key)
+    if (group) group.push(row)
+    else groups.set(key, [row])
   }
-  return [...groups.values()]
+  return groups
 }
 
 export function incomeView(entries: Entry[], server: string | null, search: string, status: Entry['status'] | null = null) {
