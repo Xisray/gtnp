@@ -31,8 +31,11 @@ function Purchases({ row, catalog, change, plan }: {
   change: (patch: Partial<Entry>) => void
 }) {
   const [notice, setNotice] = useState('')
-  const [prices, setPrices] = useState(new Map<string, number>())
   const purchases = row.purchases ?? []
+  const isResale = (p: Purchase) => itemKey(p.item) === itemKey(row.item)
+  // Keep the unit price per line, including while its quantity field is empty.
+  const [prices, setPrices] = useState(() => purchases.map(p =>
+    isResale(p) && p.total % p.quantity === 0 ? p.total / p.quantity : undefined))
   if (!catalog.names.size && !purchases.length) return null
   function fill() {
     try {
@@ -42,7 +45,7 @@ function Purchases({ row, catalog, change, plan }: {
         result.missing.length > 0 && 'Short at autofill: ' + result.missing.map(m => fmt(m.quantity) + ' × ' + m.item).join(', '),
       ].filter(Boolean).join(' '))
       if (!result.purchases.length) return
-      setPrices(new Map(result.purchases.map(p => [p.item, p.total / p.quantity])))
+      setPrices(result.purchases.map(p => p.total / p.quantity))
       change({ purchases: result.purchases })
     } catch (reason) {
       setNotice(reason instanceof Error ? reason.message : 'Unable to calculate purchases.')
@@ -50,23 +53,29 @@ function Purchases({ row, catalog, change, plan }: {
   }
   function edit(index: number, patch: Partial<Purchase>) {
     const current = purchases[index]
-    const price = prices.get(current.item)
+    const price = prices[index]
     const next = { ...current, ...patch }
-    if (patch.quantity !== undefined && price && current.total === current.quantity * price)
+    if (patch.quantity !== undefined && price)
       next.total = next.quantity * price
+    if (patch.total !== undefined || itemKey(next.item) !== itemKey(current.item))
+      setPrices(prices.with(index, undefined))
     change({ purchases: purchases.with(index, next) })
+  }
+  function addPurchase() {
+    const item = catalog.names.size === 1 ? row.item : ''
+    setPrices([...prices, undefined])
+    change({ purchases: [...purchases, { item, quantity: 1, total: 0 }] })
   }
   return (
     <div className="space-y-2 border-t border-[#164d6e] pt-2">
       <div className="flex flex-wrap items-center gap-2">
         <span className="mr-auto text-sm text-[#7cc8e8]">Purchases · {fmt(expenses(row))} ¤</span>
-        {catalog.names.size > 0 && <Button className="text-xs" onClick={fill}
+        {catalog.names.size > 1 && <Button className="text-xs" onClick={fill}
           disabled={!row.server || !Number.isSafeInteger(row.quantity) || row.quantity < 1}
           title="Calculate quantities and estimated totals at Lowest on the selected server">
           {purchases.length ? 'Replace with autofill' : 'Autofill'}
         </Button>}
-        {catalog.names.size > 0 && <Button className="text-xs" onClick={() =>
-          change({ purchases: [...purchases, { item: '', quantity: 1, total: 0 }] })}>+ Add purchase</Button>}
+        {catalog.names.size > 0 && <Button className="text-xs" onClick={addPurchase}>+ Add purchase</Button>}
       </div>
       {notice && <p role="status" className="text-xs text-amber-300">{notice}</p>}
       {row.batch && <p className="text-xs text-[#ffcf70]">
@@ -74,18 +83,28 @@ function Purchases({ row, catalog, change, plan }: {
         This entry uses {fmt(row.quantity)} of them. Changes apply only to this entry.
       </p>}
       {purchases.map((purchase, i) => (
-        <div key={i} className="grid grid-cols-[1fr_1.5fr_auto] items-end gap-2 sm:grid-cols-[minmax(0,1fr)_5rem_9rem_auto]">
+        <div key={i} className={`grid items-end gap-2 ${isResale(purchase)
+          ? 'grid-cols-[1fr_1.25fr_1.5fr_auto] sm:grid-cols-[minmax(0,1fr)_5rem_7rem_8rem_auto]'
+          : 'grid-cols-[1fr_1.5fr_auto] sm:grid-cols-[minmax(0,1fr)_5rem_9rem_auto]'}`}>
           <div className="min-w-0 max-sm:col-span-full">
             <IncomeItemField purchase catalog={catalog} server={row.server} value={purchase.item} change={item => edit(i, { item })} />
           </div>
           <Input label="Quantity" type="number" min={1} required value={purchase.quantity || ''}
             onChange={v => edit(i, { quantity: +v })} />
+          {isResale(purchase) && <Input label="Unit cost ¤" type="number" min={1}
+            value={prices[i] || ''} onChange={v => {
+              setPrices(prices.with(i, +v))
+              change({ purchases: purchases.with(i, { ...purchase, total: purchase.quantity * +v }) })
+            }} />}
           <Input label="Total spent ¤" type="number" min={1} required value={purchase.total || ''}
             onChange={v => edit(i, { total: +v })} />
-          <Button aria-label={`Remove purchase ${i + 1}`} onClick={() => change(purchases.length === 1
-            ? { purchases: undefined, batch: undefined } : { purchases: purchases.toSpliced(i, 1) })}>×</Button>
+          <Button aria-label={`Remove purchase ${i + 1}`} onClick={() => {
+            setPrices(prices.toSpliced(i, 1))
+            change(purchases.length === 1
+              ? { purchases: undefined, batch: undefined } : { purchases: purchases.toSpliced(i, 1) })
+          }}>×</Button>
           {purchase.item && ![...catalog.names.keys()].some(name => name.includes(itemKey(purchase.item))) && (
-            <p className="col-span-full text-xs text-amber-300">This item is outside the crafting chain. Change or remove the purchase.</p>
+            <p className="col-span-full text-xs text-amber-300">Choose the listed item or one of its crafting materials.</p>
           )}
         </div>
       ))}
@@ -121,7 +140,7 @@ export function IncomeDialog({ data, server, action, close }: Props & { action: 
 
   async function submit() {
     if ((action.type === 'add' || action.type === 'edit') && invalidPurchase) {
-      setError('Only materials from the selected item’s crafting chain can be purchased.')
+      setError('Choose the listed item or one of its crafting materials for each purchase.')
       return
     }
     setSaving(true)

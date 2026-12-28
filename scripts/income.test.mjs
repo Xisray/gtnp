@@ -232,11 +232,26 @@ test('Purchases follow active recipes through intermediate crafts, shared inputs
     recipe('Grip', 'Ingot'), recipe('Grip', 'Leather'), { ...recipe('Sword', 'Gem'), deprecated: true },
   ])
   const options = name => purchaseCatalog(catalog, products, inputs, name, '').names
-  assert.deepEqual([...options(' Sword ').keys()].sort(), ['blade', 'grip', 'ingot', 'leather', 'ore'])
-  assert.equal(options('Ore').size, 0)
+  assert.deepEqual([...options(' Sword ').keys()], ['sword', 'blade', 'grip', 'ingot', 'leather', 'ore'])
+  assert.deepEqual([...options('Ore').keys()], ['ore'])
   assert.equal(options('Unknown').size, 0)
   assert.equal(options('').size, 0)
   assert.equal(catalog.names.size, 7)
+})
+
+test('Resale keeps separate purchase lots and deducts both from the payout', () => {
+  const item = 'Dielectric Cell Fiber'
+  const purchases = [
+    { item, quantity: 321, total: 321 * 150 },
+    { item, quantity: 96, total: 96 * 231 },
+  ]
+  const [entry] = parseEntries(JSON.stringify(validateBatch([
+    { ...listed, item, price: 1499, quantity: 417, purchases },
+  ])))
+  assert.deepEqual(entry.purchases, purchases)
+  assert.equal(expenses(entry), 70326)
+  assert.equal(profit(entry), 519312)
+  assert.equal(sell(entry, 321).reduce((sum, part) => sum + profit(part), 0), 519312)
 })
 
 function totalCost({ purchases }) {

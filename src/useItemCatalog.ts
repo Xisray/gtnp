@@ -60,6 +60,8 @@ export function purchaseCatalog(catalog: Catalog, products: Data['products'], in
   const root = findItem(catalog, item, server)
   const materials: Product[] = []
   if (root) {
+    // The listed item itself can be bought for resale, even without a recipe.
+    materials.push(root)
     // Set iteration visits newly added subrecipes once, even for cyclic recipes.
     const pending = new Set([root.id])
     for (const id of pending) {

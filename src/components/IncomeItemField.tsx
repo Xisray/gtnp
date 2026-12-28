@@ -26,7 +26,7 @@ export function IncomeItemField({ purchase, catalog, server, value, change }: Pr
     <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-end gap-2">
       <ItemIcon compact item={findItem(catalog, value, server)} />
       <ItemCombobox value={value} change={change} suggestions={suggestions}
-        emptyMessage={purchase ? 'No matching crafting materials' : undefined}
+        emptyMessage={purchase ? 'No matching item or crafting material' : undefined}
         renderOption={(item, props) => {
           const quote = market?.get(item.id)
           const marketPrice = quote?.market == null ? '—' : fmt(quote.market) + '\u00a0¤'

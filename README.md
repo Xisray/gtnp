@@ -10,6 +10,7 @@ GTNP helps Star Wars: The Old Republic players compare GTN prices, plan crafting
 2. Open the item to compare servers and inspect its price history. For crafted items, review the material tree and choose which ingredients to buy, gather or craft.
 3. Set your profession levels and companion count to estimate completion time. Record mission rewards and crafting yields to refine the estimates.
 4. In **Income**, enter a batch and review the suggested purchases. Adjust quantities and prices to match what you paid. Record partial sales as they happen. GTNP allocates costs across the batch and shows potential profit separately from profit on sold units.
+   For resale, use **+ Add purchase** once per purchase price. Select the listed item and enter the quantity and **Unit cost** for each lot. You can also enter **Total spent** directly.
 
 The browser loads [Jedipedia GTN snapshots](https://swtorfiles.jedipedia.net/observed/gtn.json) and price history over the network. Listings may change between snapshots.
 
