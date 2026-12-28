@@ -1,3 +1,4 @@
+import type { Allocation } from '../missionPlan'
 import type { Credits, ItemId, MissionId, RecipeId, ServerId, TimestampMs } from './gtn'
 import type { ItemStack } from './crew'
 
@@ -6,6 +7,7 @@ export type Acquisition =
   | { type: 'craft'; recipeId: RecipeId; units: number; assumed: boolean; runs: number; inputs: AcquisitionStep[] }
   | {
     type: 'mission'
+    lines: Allocation[]
     missionId: MissionId
     assumed: boolean
     expectedRuns: number | null

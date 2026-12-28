@@ -1,7 +1,70 @@
+import type { Allocation } from './missionPlan'
 import type { ItemStack } from './models/crew'
 
 export type Dispatch = { id: string; start: number; parallel: number; waves: number }
-export type Job = { runs: number; duration: number; yield: number; inputs: ItemStack[] }
+export type Job = { runs: number; duration: number; yield: number; inputs: ItemStack[]; lines?: Allocation[] }
+
+// Mission outputs arrive separately, even for the same material. A mission
+// shared by different materials has one lock across the entire recipe.
+function supplySchedule(jobs: Map<string, Job>, workers: number, trace?: Dispatch[]) {
+  const tasks = [...jobs].flatMap(([id, job]) => job.lines
+    ? job.lines.map(l => ({ id, lock: l.id, left: l.runs, units: l.units, duration: l.duration, inputs: job.inputs }))
+    : [{ id, lock: '', left: job.runs, units: job.yield, duration: job.duration, inputs: job.inputs }])
+  tasks.sort((a, b) => Number(!!b.lock) - Number(!!a.lock))
+  const work = tasks.reduce((n, t) => n + t.duration * t.left, 0)
+  // Keep the catalog responsive for huge orders. Jobs were inserted in
+  // dependency order. A serial mission stage always respects all locks.
+  if (workers === 1 || tasks.reduce((n, t) => n + t.left, 0) > 10000) {
+    let time = 0
+    for (const t of tasks) {
+      const parallel = t.lock ? 1 : Math.min(t.left, workers)
+      const waves = Math.floor(t.left / parallel)
+      trace?.push({ id: t.id, start: time, parallel, waves })
+      time += waves * t.duration
+      if (t.left % parallel) {
+        trace?.push({ id: t.id, start: time, parallel: t.left % parallel, waves: 1 })
+        time += t.duration
+      }
+    }
+    return { time, exact: workers === 1, workers: Math.min(workers, Math.max(...tasks.map(t => t.lock ? 1 : t.left))) }
+  }
+  let now = 0, peak = 0
+  const stock = new Map<string, number>()
+  let active: { task: typeof tasks[number]; count: number; end: number }[] = []
+  const locked = new Set<string>()
+  while (true) {
+    let busy = active.reduce((n, a) => n + a.count, 0)
+    tasks.sort((a, b) => b.duration * (b.lock ? b.left : 1) - a.duration * (a.lock ? a.left : 1))
+    for (const task of tasks) {
+      if (!task.left || locked.has(task.lock)) continue
+      let count = Math.min(workers - busy, task.lock ? 1 : task.left)
+      for (const m of task.inputs) {
+        count = Math.min(count, Math.floor(((stock.get(m.itemId) ?? 0) + 1e-9) / m.quantity))
+      }
+      if (!count) continue
+      for (const m of task.inputs) stock.set(m.itemId, stock.get(m.itemId)! - count * m.quantity)
+      if (task.lock) locked.add(task.lock)
+      task.left -= count
+      busy += count
+      active.push({ task, count, end: now + task.duration })
+      trace?.push({ id: task.id, start: now, parallel: count, waves: 1 })
+    }
+    peak = Math.max(peak, busy)
+    if (!active.length) break
+    now = Math.min(...active.map(a => a.end))
+    for (const { task, count, end } of active) if (end === now) {
+      locked.delete(task.lock)
+      stock.set(task.id, (stock.get(task.id) ?? 0) + count * task.units)
+    }
+    active = active.filter(a => a.end > now)
+  }
+  const independent = new Set(tasks.filter(t => t.lock).map(t => t.lock)).size === tasks.filter(t => t.lock).length
+  return { time: now, workers: peak, exact: now * workers === work || (workers === Infinity && independent) }
+}
+
+export function usesMissions(jobs: Map<string, Job>) {
+  return [...jobs.values()].some(job => job.lines)
+}
 
 // Different items often have identical production graphs. Cache by structure,
 // independent of item IDs, so filtering the catalog doesn't repeat the search.
@@ -19,6 +82,7 @@ export function rememberMinimum(root: string, jobs: Map<string, Job>, plan: Mini
 // Each run occupies one worker. Completed batches enter a shared inventory,
 // so another branch can consume leftovers as soon as they become available.
 export function schedule(root: string, jobs: Map<string, Job>, workers = Infinity, trace?: Dispatch[]) {
+  if (usesMissions(jobs)) return supplySchedule(jobs, workers, trace)
   if (
     workers !== Infinity &&
     recent?.root === root &&
@@ -406,6 +470,7 @@ function atDeadline(jobs: Map<string, Job>, earliest: Dispatch[], horizon: numbe
 
 export function dispatchPlan(root: string, jobs: Map<string, Job>, workers = Infinity) {
   let entries: Dispatch[] = []
+  if (usesMissions(jobs)) return { entries, ...supplySchedule(jobs, workers, entries) }
   const initial = schedule(root, jobs, workers, entries)
   let time = initial.time
   if (workers !== Infinity && !initial.exact) {

@@ -1,0 +1,133 @@
+export type MissionStrategy = 'fastest' | 'profit'
+export type Option = {
+  id: string
+  name: string
+  duration: number
+  cost: number
+  units: number
+  assumed: boolean
+}
+export type Allocation = Option & { runs: number }
+
+// Fixed counts must fit both the crew and each mission's exclusive timeline.
+// A left-shifted schedule only needs starts at zero or at a completion.
+function fits(lines: Allocation[], workers: number, limit: number) {
+  if (limit === Number.MAX_SAFE_INTEGER || workers >= lines.length || workers === 1) return true
+  const shortest = Math.min(...lines.map(l => l.duration))
+  const count = lines.reduce((n, l) => n + l.runs, 0)
+  if (count > workers * Math.floor(limit / shortest)) return false
+  if (lines.every(l => l.duration === shortest)) return true
+  const failed = new Set<string>()
+  const left = lines.map(l => l.runs)
+  const ends = lines.map(() => 0)
+  function visit(now: number, first: number): boolean {
+    const ready: number[] = []
+    let free = workers, next = Infinity, work = 0
+    for (const [i, line] of lines.entries()) {
+      const remaining = Math.max(0, ends[i] - now) + left[i] * line.duration
+      if (remaining > limit - now) return false
+      work += remaining
+      if (ends[i] > now) {
+        free--
+        next = Math.min(next, ends[i])
+      } else if (left[i] && i >= first) ready.push(i)
+    }
+    if (work > workers * (limit - now)) return false
+    if (!left.some(Boolean)) return true
+    const key = [now, first, ...left, ...ends.map(t => Math.max(now, t))].join()
+    if (failed.has(key)) return false
+    if (free) {
+      ready.sort((a, b) => left[b] * lines[b].duration - left[a] * lines[a].duration)
+      for (const i of ready) {
+        left[i]--
+        ends[i] = now + lines[i].duration
+        if (visit(now, i + 1)) return true
+        ends[i] = now
+        left[i]++
+      }
+    }
+    if (next < limit && visit(next, 0)) return true
+    failed.add(key)
+    return false
+  }
+  return visit(0, 0)
+}
+
+export function wholeRuns(needed: number, units: number) {
+  const ratio = needed / units
+  const nearest = Math.round(ratio)
+  return Math.max(0, Math.abs(ratio - nearest) <= Math.min(1e-7, 8 * Number.EPSILON * Math.abs(ratio))
+    ? nearest : Math.ceil(ratio))
+}
+
+export function missionPlan(options: Option[], target: number, companions = Infinity,
+  strategy: MissionStrategy = 'fastest') {
+  const workers = Math.min(companions, options.length)
+  if (!workers || target <= 0) return null
+  if (options.length === 1) {
+    const o = options[0]
+    const runs = wholeRuns(target, o.units)
+    const time = runs * o.duration
+    return { lines: [{ ...o, runs }], time, work: time, cost: o.cost * runs }
+  }
+  const bySpeed = [...options].sort((a, b) => b.units / b.duration - a.units / a.duration)
+  const byCost = [...bySpeed].sort((a, b) => a.cost / a.units - b.cost / b.units)
+  // Revenue is fixed. Search whole-run combinations with an optional deadline
+  // and budget. Fractional capacity bounds prune impossible partial plans.
+  function find(limit: number, budget: number, minimize: boolean) {
+    const order = minimize || strategy === 'profit' ? byCost : bySpeed
+    let best: Allocation[] | undefined
+    const lines: Allocation[] = []
+    function visit(i: number, need: number, cost: number, work: number): boolean {
+      if (cost > budget) return false
+      if (need <= 0) {
+        if (!fits(lines, workers, limit)) return false
+        best = lines.slice()
+        budget = cost - 1
+        return !minimize
+      }
+      if (i === order.length) return false
+      let capacity = workers * limit - work
+      let remaining = need
+      for (const o of bySpeed) {
+        if (order.indexOf(o) < i) continue
+        const n = Math.min(Math.floor(limit / o.duration), capacity / o.duration)
+        remaining -= n * o.units
+        capacity -= n * o.duration
+        if (remaining <= 1e-9) break
+      }
+      if (remaining > 1e-9) return false
+      const o = order[i]
+      const max = Math.min(wholeRuns(need, o.units), Math.floor(limit / o.duration),
+        Math.floor((workers * limit - work) / o.duration), o.cost ? Math.floor((budget - cost) / o.cost) : Infinity)
+      for (let n = max; n >= 0; n--) {
+        const rest = n === wholeRuns(need, o.units) ? 0 : need - n * o.units
+        const spent = cost + n * o.cost
+        if (rest && i + 1 === order.length) break
+        const next = order[i + 1]
+        if (order === byCost && rest && spent + rest * next.cost / next.units > budget + 1e-8) break
+        if (n) lines.push({ ...o, runs: n })
+        if (visit(i + 1, rest, spent, work + n * o.duration)) return true
+        if (n) lines.pop()
+      }
+      return false
+    }
+    visit(0, target, 0, 0)
+    return best
+  }
+  const total = (lines: Allocation[], key: 'cost' | 'duration') =>
+    lines.reduce((sum, l) => sum + l.runs * l[key], 0)
+  const cheapest = strategy === 'profit' ? find(Number.MAX_SAFE_INTEGER, Infinity, true) : undefined
+  const budget = cheapest ? total(cheapest, 'cost') : Infinity
+  let high = cheapest ? total(cheapest, 'duration') :
+    Math.min(...options.map(o => wholeRuns(target, o.units) * o.duration))
+  let low = Math.max(0, Math.floor(target / bySpeed.slice(0, workers).reduce((s, o) => s + o.units / o.duration, 0)) - 1)
+  while (low < high) {
+    const mid = low + Math.floor((high - low) / 2)
+    if (find(mid, budget, false)) high = mid
+    else low = mid + 1
+  }
+  const lines = find(high, budget, !cheapest)
+  if (!lines) return null
+  return { lines, time: high, cost: total(lines, 'cost'), work: total(lines, 'duration') }
+}
