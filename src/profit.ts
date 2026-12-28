@@ -1,13 +1,10 @@
-import { missionPlan, type MissionStrategy, type Option } from './missionPlan.ts'
-import { available, availablePaths, meetsLevel, selectPath, type Levels } from './paths.ts'
+import { availablePaths, meetsLevel, selectPath, type Levels } from './paths.ts'
 import type { Book, Notes, indexCrew } from './data'
 import type { MissionDrop, Mission, Recipe, MissionSupplement } from './models/crew'
 import type { ProfitScenario, ProfitEstimate, AcquisitionStep } from './models/profit'
 import { schedule, type Job } from './schedule.ts'
 
 export type Settings = {
-  unlocked?: Record<string, number>
-  missionStrategy?: MissionStrategy
   companions?: number
   quantities?: Record<string, number>
   craftYields?: Record<string, number>
@@ -61,17 +58,12 @@ export function outputUnits(recipe: Recipe, settings: Settings) {
   return recipe.output.quantity || settings.craftYields?.[recipe.id] || 1
 }
 
-export function missionOptions(id: string, settings: Settings, single?: Mission): Option[] {
-  const { index, levels, unlocked, notes } = settings
-  const paths = single ? [single] : availablePaths(id, index, levels, unlocked)
-  const unique = new Map(paths.map(m => [m.id, m]))
-  return [...unique.values()].flatMap(m => {
-    if ('output' in m || !available(m, levels, unlocked)) return []
-    const duration = m.timeMs ?? notes[m.id]?.timeMs
-    const { units } = expected(m, id, notes[m.id])
-    if (!duration || units === 0) return []
-    return [{ id: m.id, name: m.name, duration, cost: m.cost, units: units ?? 1, assumed: units == null }]
-  })
+// A measured average such as 7/25 can otherwise round an exact batch up.
+function wholeRuns(needed: number, units: number) {
+  const ratio = needed / units
+  const nearest = Math.round(ratio)
+  return Math.max(0, Math.abs(ratio - nearest) <= Math.min(1e-7, 8 * Number.EPSILON * Math.abs(ratio))
+    ? nearest : Math.ceil(ratio))
 }
 
 export function acquisitionPlan(
@@ -80,8 +72,6 @@ export function acquisitionPlan(
   settings: Settings,
   strategy: ProfitScenario['strategy'],
   root: Recipe | Mission,
-  single = false,
-  totalsOnly = false,
 ) {
   const { index, notes, paths } = settings
   let cost: number | null = 0,
@@ -90,7 +80,6 @@ export function acquisitionPlan(
   let assumedYield = false
   const jobs = new Map<string, Job>()
   const target = settings.quantities?.[id]
-  const demands = new Map<string, { quantity: number; path: Mission; steps: AcquisitionStep[] }>()
   const used = new Map<string, number>()
   const surplus = new Map<string, number>()
   function step(
@@ -98,6 +87,7 @@ export function acquisitionPlan(
     quantity: number,
     ancestors: Set<string>,
     forced?: Recipe | Mission,
+    parentRuns = 1,
   ): AcquisitionStep {
     function gap(field: ProfitEstimate['missing'][number]['field'], reason: string) {
       missing.push({ itemId, field, reason })
@@ -117,7 +107,7 @@ export function acquisitionPlan(
         source: { type: 'buy', unitPrice: row?.lowest ?? null, availableUnits: row?.units ?? null },
       }
     }
-    const path = forced ?? selectPath(availablePaths(itemId, index, settings.levels, settings.unlocked), paths[itemId])
+    const path = forced ?? selectPath(availablePaths(itemId, index, settings.levels), paths[itemId])
     if (!path && index.gathering?.get(itemId)?.some((l) => meetsLevel(l, settings.levels))) {
       gap('yield', 'Gathering yield and route time unknown')
       time = null
@@ -137,62 +127,48 @@ export function acquisitionPlan(
       surplus.set(itemId, runs * units - need)
       if (time != null) time += runs * path.timeMs
       const next = new Set(ancestors).add(itemId)
-      const inputs = runs ? path.materials.map((m) => step(m.itemId, runs * m.quantity, next)) : []
+      const inputs = runs ? path.materials.map((m) => step(m.itemId, runs * m.quantity, next, undefined, runs)) : []
       if (runs) {
-        const amounts = new Map<string, number>()
-        for (const input of inputs) if (input.source.type !== 'buy') {
-          amounts.set(input.itemId, (amounts.get(input.itemId) ?? 0) + input.quantity / runs)
-        }
-        const needs = Array.from(amounts, ([itemId, quantity]) => ({ itemId, quantity }))
+        const needs = inputs.flatMap(({ itemId, quantity, source }) =>
+          source.type === 'buy' ? [] : [{
+            itemId,
+            quantity: source.type === 'mission' && source.assumed ? 1 : quantity / runs,
+          }])
         jobs.set(itemId, { runs: (jobs.get(itemId)?.runs ?? 0) + runs,
           duration: path.timeMs, yield: units, inputs: needs })
       }
       return { itemId, quantity, source: { type: 'craft', recipeId: path.id, runs, inputs, units, assumed } }
     }
-    const demand = demands.get(itemId) ?? { quantity: 0, path, steps: [] }
-    const input: AcquisitionStep = { itemId, quantity, source: { type: 'unknown' } }
-    demand.quantity += quantity
-    demand.steps.push(input)
-    demands.set(itemId, demand)
-    return input
-  }
-  const plan = step(id, target ?? ('output' in root ? outputUnits(root, settings) :
-    expected(root, id, notes[root.id]).units || 1), new Set(), root)
-  // A missing component already rules out self supply. Only the detail
-  // view needs allocations for the remaining branches in this case.
-  if (totalsOnly && time == null) demands.clear()
-  let missionTime = 0
-  for (const [itemId, { quantity, path, steps }] of demands) {
-    const options = missionOptions(itemId, settings, itemId === id && (single ||
-      !index.drops.get(id)?.length && !index.suggestions?.get(id)?.length) ? path : undefined)
-    // Keep the existing path preference for otherwise equivalent missions.
-    options.sort((a, b) => Number(b.id === path.id) - Number(a.id === path.id))
-    const result = missionPlan(options, quantity, settings.companions, settings.missionStrategy)
-    if (!result) {
-      missing.push({ itemId, field: 'source', reason: 'No eligible mission with a duration and positive yield' })
-      cost = time = null
-      continue
-    }
-    const { lines } = result
-    const first = lines[0]
-    const assumed = lines.some(l => l.assumed)
-    assumedYield ||= assumed
-    if (time != null) time += result.work
-    if (cost != null) cost += result.cost
-    missionTime = result.time
-    const runs = lines.reduce((n, l) => n + l.runs, 0)
-    jobs.set(itemId, { runs, duration: first.duration, yield: first.units, inputs: [], lines })
-    for (const [i, input] of steps.entries()) {
-      input.source = {
-        type: 'mission', missionId: first.id, assumed, lines: i ? [] : lines,
-        expectedRuns: i ? 0 : runs,
-        expectedUnitsPerRun: assumed || lines.length > 1 ? null : first.units,
-        userSampleSize: expected(path, itemId, notes[path.id]).count,
-      }
+    const note = notes[path.id]
+    const y = expected(path, itemId, note)
+    const need = quantity - (surplus.get(itemId) ?? 0)
+    const assumed = y.units == null
+    if (assumed) assumedYield = true
+    const runs = forced && !target ? 1 : assumed ? parentRuns : y.units
+      ? wholeRuns(need, y.units) : null
+    if (!forced && runs != null && y.units) surplus.set(itemId, runs * y.units - need)
+    if (runs == null) gap('yield', 'Need a positive yield for normal success')
+    const duration = path.timeMs ?? note?.timeMs
+    if (!duration || runs == null) gap('time', 'Unknown duration or run count')
+    else if (time != null) time += duration * runs
+    if (runs != null) jobs.set(itemId, { runs: (jobs.get(itemId)?.runs ?? 0) + runs,
+      duration: duration ?? 0, yield: y.units ?? 1, inputs: [] })
+    if (cost != null && runs != null) cost += path.cost * runs
+    return {
+      itemId,
+      quantity: forced && !target ? (y.units ?? 1) : quantity,
+      source: {
+        type: 'mission',
+        missionId: path.id,
+        assumed,
+        expectedRuns: runs,
+        expectedUnitsPerRun: y.units,
+        userSampleSize: y.count,
+      },
     }
   }
-  const crew = time == null ? null : 'output' in root ? schedule(id, jobs, settings.companions)
-    : { time: missionTime, exact: true }
+  const plan = step(id, target ?? ('output' in root ? outputUnits(root, settings) : 1), new Set(), root, target)
+  const crew = time == null ? null : schedule(id, jobs, settings.companions)
   return { plan, jobs, cost, time, assumedYield, crewTimeMs: crew?.time ?? null, exact: crew?.exact ?? false, missing }
 }
 const taxBands = [
@@ -263,17 +239,18 @@ export function estimate(
   }
 }
 export function profits(id: string, book: Book | undefined, s: Settings) {
-  const path = selectPath(availablePaths(id, s.index, s.levels, s.unlocked), s.paths[id])
+  const path = selectPath(availablePaths(id, s.index, s.levels), s.paths[id])
   const buy = book && path && 'output' in path ? estimate(id, book, s, 'buy-inputs', path) : null
-  const timing = path ? acquisitionPlan(id, book, s, 'self-supply', path, false, true) : null
-  const own = book && path && timing ? estimate(id, book, s, 'self-supply', path, timing) : null
+  const own = book && path ? estimate(id, book, s, 'self-supply', path) : null
+  const craft = path && 'output' in path ? path : null
+  const timing = craft && !book ? acquisitionPlan(id, book, s, 'self-supply', craft) : null
   const solo = own?.totalTimeMs ?? timing?.time
   const crew = own?.crewTimeMs ?? timing?.crewTimeMs
   return {
     assumedYield: (own ?? timing)?.assumedYield,
     approximate: (own ?? timing)?.exact === false,
-    soloSeconds: solo != null ? solo / 1000 : null,
-    crewSeconds: crew != null ? crew / 1000 : null,
+    soloSeconds: craft && solo != null ? solo / 1000 : null,
+    crewSeconds: craft && crew != null ? crew / 1000 : null,
     buyUnit: buy?.profitPerUnit ?? null,
     buyBatch: buy?.profitPerBatch ?? null,
     buyHour: buy?.profitPerHour ?? null,

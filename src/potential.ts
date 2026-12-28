@@ -1,7 +1,7 @@
 import type { Book } from './data'
 import type { Mission, Recipe } from './models/crew'
 import type { ProfitScenario } from './models/profit'
-import { acquisitionPlan, estimate, profits, missionOptions, unitSale, outputUnits, type Settings } from './profit.ts'
+import { acquisitionPlan, estimate, outputUnits, type Settings } from './profit.ts'
 import type { Job } from './schedule'
 import { availablePaths, selectPath } from './paths.ts'
 
@@ -11,7 +11,6 @@ type Potential = {
   hour: Point | 'unbounded' | null
   sampled?: number
   approximate?: boolean
-  unitApproximate?: boolean
   assumed: boolean
 }
 
@@ -32,30 +31,18 @@ function hourlyValue(best: Potential | null) {
 // filtered or exported. Both metrics share the same result per strategy.
 export function withPotential<T extends { itemId: string }>(
   row: T, book: Book | undefined, settings: Settings,
-): T & PotentialColumns & ReturnType<typeof profits> {
+): T & PotentialColumns {
   const id = row.itemId
-  let result: ReturnType<typeof profits> | undefined
-  const batch = () => result ??= profits(id, book, settings)
   let buy: Potential | null | undefined
   let own: Potential | null | undefined
   function resolve(strategy: ProfitScenario['strategy']) {
     if (!book || book.rows.get(id)?.market == null) return null
-    const root = selectPath(availablePaths(id, settings.index, settings.levels, settings.unlocked), settings.paths[id])
+    const root = selectPath(availablePaths(id, settings.index, settings.levels), settings.paths[id])
     if (!root || (strategy === 'buy-inputs' && !('output' in root))) return null
     return potential(id, book, settings, strategy, root)
   }
   return {
     ...row,
-    get assumedYield() { return batch().assumedYield },
-    get approximate() { return batch().approximate },
-    get soloSeconds() { return batch().soloSeconds },
-    get crewSeconds() { return batch().crewSeconds },
-    get buyUnit() { return batch().buyUnit },
-    get buyBatch() { return batch().buyBatch },
-    get buyHour() { return batch().buyHour },
-    get ownUnit() { return batch().ownUnit },
-    get ownBatch() { return batch().ownBatch },
-    get ownHour() { return batch().ownHour },
     get buyPotential() {
       if (buy === undefined) buy = resolve('buy-inputs')
       return buy
@@ -111,12 +98,9 @@ function period(id: string, jobs: Map<string, Job>) {
 }
 
 export function potential(id: string, book: Book, settings: Settings,
-  strategy: ProfitScenario['strategy'], root: Recipe | Mission, single = false): Potential | null {
+  strategy: ProfitScenario['strategy'], root: Recipe | Mission): Potential | null {
   if (book.rows.get(id)?.market == null) return null
-  function at(quantity: number) {
-    const s = { ...settings, quantities: { [id]: quantity } }
-    return estimate(id, book, s, strategy, root, acquisitionPlan(id, book, s, strategy, root, single, true))
-  }
+  const at = (quantity: number) => estimate(id, book, { ...settings, quantities: { [id]: quantity } }, strategy, root)
   const workers = settings.companions ?? Infinity
   if (strategy === 'buy-inputs' && 'output' in root) {
     const quantity = outputUnits(root, settings)
@@ -135,59 +119,9 @@ export function potential(id: string, book: Book, settings: Settings,
     }
   }
 
-  const base = acquisitionPlan(id, book, { ...settings, quantities: { [id]: 1 } }, strategy, root, single)
+  const base = acquisitionPlan(id, book, { ...settings, quantities: { [id]: 1 } }, strategy, root)
   if (base.cost == null || !base.jobs.size) return null
   const quantity = period(id, base.jobs)
-  const sources = [...base.jobs].filter(([, job]) => job.lines)
-  const craft = 'output' in root
-  const options = craft || single ? [] : missionOptions(id, settings)
-  const equalYield = options.every(o => o.units === options[0].units)
-  const cheapest = Math.min(...options.map(o => o.cost))
-  const onlyCheapest = settings.missionStrategy === 'profit' && equalYield &&
-    options.filter(o => o.cost === cheapest).length === 1
-  if (sources.length && (craft || (options.length > 1 && !onlyCheapest))) {
-    // Different mission mixes can win at adjacent quantities. A single
-    // no-waste period no longer proves either ceiling. Compare attainable
-    // plans and mark the search as sampled unless a bound is reached.
-    const step = craft ? outputUnits(root, settings) : 1
-    // Each sample can require a separate exclusive schedule. Avoid
-    // large speculative batches when missions compete for workers.
-    const contested = sources.some(([item]) => missionOptions(item, settings).length > workers)
-    const limit = contested ? Math.max(1, Math.floor(16 / Math.max(...sources.map(([, j]) => j.runs))))
-      : craft ? 16 : 64
-    const candidates = new Set<number>()
-    for (let k = 1; k <= limit; k++) candidates.add(k * step)
-    if (quantity && !contested) for (const k of [1, 2, 4, 8]) candidates.add(quantity * k)
-    if (settings.quantities?.[id]) candidates.add(settings.quantities[id])
-    for (const option of options) {
-      const runs = denominator(option.units)
-      if (runs) candidates.add(Math.round(option.units * runs))
-      candidates.add(Math.floor(options.reduce((n, o) => n + Math.floor(option.duration / o.duration) * o.units, 0)))
-    }
-    const payout = unitSale(book.rows.get(id)!.market!).payout
-    const margin = payout - Math.min(...options.map(o => o.cost / o.units))
-    const rate = options.map(o => Math.max(0, payout * o.units - o.cost) * 3600000 / o.duration)
-      .sort((a, b) => b - a).slice(0, workers).reduce((a, b) => a + b, 0)
-    let unit: Point | undefined, hour: Point | null = null
-    let unitAssumed = false, hourAssumed = false
-    for (const q of [...candidates].sort((a, b) => a - b)) {
-      if (!Number.isSafeInteger(q) || !q) continue
-      const batch = at(q)
-      if (batch.profitPerUnit != null && (!unit || batch.profitPerUnit > unit.profit + 1e-8)) {
-        unit = { quantity: q, profit: batch.profitPerUnit }
-        unitAssumed = batch.assumedYield
-      }
-      if (batch.profitPerHour != null && (!hour || batch.profitPerHour > hour.profit + 1e-8)) {
-        hour = { quantity: q, profit: batch.profitPerHour }
-        hourAssumed = batch.assumedYield
-      }
-      if (!craft && unit && hour && unit.profit >= margin - 1e-8 && hour.profit >= rate - 1e-8) break
-    }
-    return unit ? { unit, hour, assumed: unitAssumed || hourAssumed,
-      approximate: craft || !hour || hour.profit < rate - 1e-8,
-      unitApproximate: craft ? !quantity || !candidates.has(quantity) || sources.some(([item]) => missionOptions(item, settings).length > 1)
-        : unit.profit < margin - 1e-8 } : null
-  }
   if (!quantity) return null
   const full = at(quantity)
   if (full.profitPerUnit == null) return null
@@ -221,7 +155,6 @@ export function potential(id: string, book: Book, settings: Settings,
     result.hour = best
     return result
   }
-  if (!craft) return { ...result, hour: { quantity, profit: full.profitPerHour } }
   if (workers === Infinity) return { ...result, hour: 'unbounded' }
   // Hourly profit is bounded by the no-waste margin times crew throughput.
   // Repeating the period N times guarantees whole waves for every job.

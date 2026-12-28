@@ -98,7 +98,8 @@ export function indexCrew(crew: Crew, notes: Notes, products?: Map<string, Produ
   const suggestions = new Map<string, Mission[]>()
   const bySkill = new Map<string, Mission[]>()
   for (const m of crew.missions) append(bySkill, m.skillId + ':' + m.grade, m)
-  for (const [id, item] of products ?? []) {
+  for (const id of inputs.keys()) {
+    const item = products?.get(id)
     if (!item?.skillId || item.grade == null) continue
     for (const m of bySkill.get(item.skillId + ':' + item.grade) ?? []) {
       if (!drops.get(id)?.includes(m) && missionMatch(item, m)) append(suggestions, id, m)

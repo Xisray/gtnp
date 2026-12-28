@@ -11,15 +11,10 @@ export function meetsLevel(x: Activity | GatheringLocation, levels: Levels = {})
   return level == null || (level > 0 && required != null && level >= required)
 }
 
-export function available(x: Activity, levels?: Levels, unlocked?: Record<string, number>) {
-  return !x.deprecated && meetsLevel(x, levels) && ('output' in x || !x.unlockable || !!unlocked?.[x.id])
-}
-
-export function availablePaths(id: string, index: Index, levels?: Levels, unlocked?: Record<string, number>) {
-  const known = [...(index.outputs.get(id) ?? []), ...(index.drops.get(id) ?? [])]
-    .filter(x => available(x, levels, unlocked))
-  const suggestions = (index.suggestions?.get(id) ?? []).filter(x => available(x, levels, unlocked))
-  return [...known, ...suggestions]
+export function availablePaths(id: string, index: Index, levels?: Levels) {
+  const eligible = (x: Activity) => !x.deprecated && meetsLevel(x, levels)
+  const known = [...(index.outputs.get(id) ?? []), ...(index.drops.get(id) ?? [])].filter(eligible)
+  return known.length ? known : (index.suggestions?.get(id) ?? []).filter(eligible)
 }
 
 export function selectPath(paths: Activity[], override?: string): Activity | undefined {

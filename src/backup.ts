@@ -6,7 +6,7 @@ export const sections = {
   crew: 'Companions',
   presets: 'Market presets',
   levels: 'Profession levels',
-  missions: 'Mission observations and unlocks',
+  missions: 'Mission observations',
   yields: 'Crafting yields',
   columns: 'Column order and visibility',
   income: 'Income',
@@ -15,7 +15,6 @@ export type Section = keyof typeof sections
 
 const fixed = new Map<string, Section>([
   ['gtnp:crew', 'crew'],
-  ['gtnp:unlocked', 'missions'],
   ['gtnp:presets', 'presets'],
   ['gtnp:profession-levels', 'levels'],
   ['gtnp:column-order', 'columns'],
@@ -54,7 +53,6 @@ function valid(section: Section, key: string, value: unknown) {
     case 'levels':
       return record(value) && Object.values(value).every(n => typeof n === 'number' && validLevel(n))
     case 'missions':
-      if (key === 'gtnp:unlocked') return record(value) && Object.entries(value).every(([id, n]) => /^\d+$/.test(id) && n === 1)
       return record(value) && Object.entries(value).every(([id, note]) =>
         /^\d+$/.test(id) && record(note) && note.missionId === id && note.patch === key.slice(5) &&
         (note.timeMs === null || count(note.timeMs)) && Array.isArray(note.runs) && note.runs.every(validRun))
@@ -103,7 +101,7 @@ export function prepareImport(raw: string) {
     const section = sectionOf(key)
     if (!section || !valid(section, key, value)) throw Error('Invalid section')
     const patch = section === 'missions' || section === 'yields' ? ' · ' + key.split(':')[1] : ''
-    labels.add(key === 'gtnp:unlocked' ? 'Mission unlocks' : sections[section] + patch)
+    labels.add(sections[section] + patch)
     return { key, raw: JSON.stringify(value) }
   })
   if (!changes.length) throw Error('Empty backup')

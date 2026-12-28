@@ -161,7 +161,7 @@ export function TradeTable({
         const hourly = key.endsWith('Hour')
         const point = hourly ? best?.hour : best?.unit
         if (!point) return '—'
-        const approximate = hourly ? best?.sampled || best?.approximate : best?.unitApproximate
+        const approximate = hourly && (best?.sampled || best?.approximate)
         const hint = point === 'unbounded'
           ? 'No finite maximum with unlimited companions'
           : (approximate ? 'Best quantity found' : 'Quantity needed') + ' ×' + fmt(point.quantity)
@@ -176,7 +176,7 @@ export function TradeTable({
       if (key === 'ratio') return Math.round(v) + '%'
       return (
         <span className={/^(buy|own)/.test(key) ? (v < 0 ? 'text-red-300' : 'text-emerald-300') : ''}>
-          {key === 'ownHour' && r.approximate && '≈ '}{fmt(v)}
+          {fmt(v)}
           {!/^units|^sold/.test(key) && ' ¤'}
         </span>
       )

@@ -5,14 +5,13 @@ import { potential } from '../potential'
 import type { Context } from './Acquisition'
 import { Button } from './Button'
 
-export function ProfitPotential({ ctx, root, strategy, single }: {
+export function ProfitPotential({ ctx, root, strategy }: {
   ctx: Context
-  single?: boolean
   root: Recipe | Mission
   strategy: ProfitScenario['strategy']
 }) {
   const { book, settings, item, changeQuantity } = ctx
-  const best = book && potential(item.id, book, settings, strategy, root, single)
+  const best = book && potential(item.id, book, settings, strategy, root)
   if (!best) return null
   return (
     <div className="mt-2 space-y-1.5 border-t border-[#195473] pt-2 text-[13px] tabular-nums">
@@ -22,7 +21,7 @@ export function ProfitPotential({ ctx, root, strategy, single }: {
       </div>
       {(['unit', 'hour'] as const).map(metric => {
         const point = best[metric]
-        const label = (metric === 'hour' ? best.sampled || best.approximate : best.unitApproximate) ? 'Best found' : 'Max'
+        const label = metric === 'hour' && (best.sampled || best.approximate) ? 'Best found' : 'Max'
         if (!point) return null
         if (point === 'unbounded') return (
           <p key={metric}>No hourly limit with unlimited companions</p>
@@ -42,9 +41,7 @@ export function ProfitPotential({ ctx, root, strategy, single }: {
         )
       })}
       {best.sampled && <p className="text-[#95bdd3]">Loss per hour checked up to {fmt(best.sampled)} units and at ×{fmt(best.unit.quantity)}.</p>}
-      {(best.approximate || best.unitApproximate) && (
-        <p className="text-[#95bdd3]">Best found compares selected batch sizes. A higher profit may be possible.</p>
-      )}
+      {best.approximate && <p className="text-[#95bdd3]">Hourly loss uses an estimated schedule.</p>}
       {best.assumed && <p className="text-amber-200">Includes assumed yields</p>}
     </div>
   )
