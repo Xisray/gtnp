@@ -12,6 +12,10 @@ GTNP helps Star Wars: The Old Republic players compare GTN prices, plan crafting
 4. In **Income**, enter a batch and review the suggested purchases. Adjust quantities and prices to match what you paid. Record partial sales as they happen. GTNP allocates costs across the batch and shows potential profit separately from profit on sold units.
    For resale, use **+ Add purchase** once per purchase price. Select the listed item and enter the quantity and **Unit cost** for each lot. You can also enter **Total spent** directly.
 
+   Select a duration to set the one-time listing fee. The default is 2 days for 250 credits. Net profit includes listing fees immediately, even for expired listings. Potential profit shows the result for active lots after fees and purchases. The first partial sale carries the listing fee.
+
+   Expand an item to see individual transactions. **From** and **To** use local time and include both selected minutes. They filter sales by sale time and other listings by listing time. On first opening Income, older records receive the current listing time and default duration. Older sales without a known sale time appear only when no date filter is set.
+
 The browser loads [Jedipedia GTN snapshots](https://swtorfiles.jedipedia.net/observed/gtn.json) and price history over the network. Listings may change between snapshots.
 
 GTNP saves your income, observations, presets and settings in browser local storage. Export a JSON backup before switching browsers or clearing site data. Import replaces the sections shown in the confirmation dialog. A market CSV contains table data only.

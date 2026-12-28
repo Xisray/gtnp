@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { durations, expiresAt, groupHistory, incomeStatus, listingFee, type IncomeStatus } from '../income'
+import { IncomeTime } from './IncomeTime'
 import { fmt } from '../columns'
 import type { Data } from '../data'
 import { expenses, fromUnitDraft, incomeView, netTotal, profit, revise, sell, toUnitDraft, unitAmounts, validateBatch, type Entry, type Purchase } from '../income'
@@ -20,8 +22,33 @@ type Action = { type: 'add'; item?: string } | { type: 'edit' | 'sell' | 'delete
 const titles = { add: 'Add to income', edit: 'Edit entry', sell: 'Mark as sold', delete: 'Delete entry' }
 const primary = 'border-[#51d69c]! bg-[#082f28]! font-bold text-[#92ffc3]! enabled:hover:bg-[#12503e]!'
 
+const durationOptions = durations.map(d => ({ value: String(d.hours), label: d.label + ' · ' + fmt(d.fee) + ' ¤' }))
+const formatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' })
+
+function displayTime(time?: number) {
+  return time === undefined ? 'Unknown' : formatter.format(time)
+}
+
+function currentMinute() {
+  return Math.floor(Date.now() / 60000) * 60000
+}
+
+function useCurrentMinute() {
+  const [now, setNow] = useState(currentMinute)
+  useEffect(() => {
+    function refresh() { setNow(currentMinute()) }
+    const timer = window.setInterval(refresh, 1000)
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [])
+  return now
+}
+
 function newRow(server = '', item = ''): Entry {
-  return { id: crypto.randomUUID(), item, server, price: 0, quantity: 1, status: 'listed' }
+  return { id: crypto.randomUUID(), item, server, price: 0, quantity: 1, status: 'listed', listedAt: currentMinute(), hours: 48 }
 }
 
 function Purchases({ row, catalog, change, plan }: {
@@ -117,6 +144,7 @@ function ProfitAmount({ value }: { value: number }) {
 }
 
 export function IncomeDialog({ data, server, action, close }: Props & { action: Action; close: () => void }) {
+  const now = useCurrentMinute()
   const catalog = useItemCatalog(data)
   const inputs = useMemo(() => indexMaterials(data.crew.recipes), [data.crew.recipes])
   const original = action.type === 'add' ? undefined : action.entry
@@ -128,6 +156,7 @@ export function IncomeDialog({ data, server, action, close }: Props & { action: 
   const invalidPurchase = rows.some((row, i) => row.purchases?.some(p => !materials[i].names.has(itemKey(p.item))))
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [saleTime, setSaleTime] = useState<number | undefined>(currentMinute)
   const names = new Set(data.books.map(b => b.server.name))
   if (server && names.size) names.add(server)
   if (original) names.add(original.server)
@@ -146,7 +175,7 @@ export function IncomeDialog({ data, server, action, close }: Props & { action: 
     setSaving(true)
     try {
       const replacement = action.type === 'delete' ? [] : action.type === 'sell'
-        ? sell(action.entry, rows[0].quantity) : validateBatch(rows.map(fromUnitDraft))
+        ? sell(action.entry, rows[0].quantity, saleTime) : validateBatch(rows.map(fromUnitDraft))
       await saveIncome(entries => original ? revise(entries, original, replacement) : [...replacement, ...entries])
       close()
     } catch (reason) {
@@ -166,18 +195,19 @@ export function IncomeDialog({ data, server, action, close }: Props & { action: 
             <p className="wrap-anywhere">{action.entry.item} · {action.entry.server} · {fmt(action.entry.quantity)} listed</p>
             <Input label="Quantity sold" type="number" min={1} max={action.entry.quantity} required
               value={rows[0].quantity || ''} onChange={v => update(rows[0].id, { quantity: +v })} />
+            <IncomeTime label="Sold at" required value={saleTime} min={action.entry.listedAt} change={setSaleTime} />
             <p className="text-[#92ffc3]">
               {fmt(netTotal(action.entry, rows[0].quantity))} ¤ after {unitAmounts(action.entry).tax}% GTN tax
             </p>
-            {!!action.entry.purchases?.length && <p>
-              Purchases {fmt(expenses(action.entry, rows[0].quantity))} ¤ · Profit <ProfitAmount value={profit(action.entry, rows[0].quantity)} />
-            </p>}
+            <p>Listing fee {fmt(listingFee(action.entry))} ¤ · Purchases {fmt(expenses(action.entry, rows[0].quantity))} ¤
+              {' · '}Profit <ProfitAmount value={profit(action.entry, rows[0].quantity)} /></p>
           </>
         ) : (
           <>
             {rows.map((row, i) => {
               const { price, payout, tax, fee } = unitAmounts({ ...row, quantity: 1 })
               const fromNet = row.basis === 'net'
+              const expired = incomeStatus(row, now) === 'expired'
               return (
                 <fieldset key={row.id} className="min-w-0 space-y-3 rounded border border-[#164d6e] bg-[#000912] p-3">
                   {rows.length > 1 && <legend className="px-1 text-xs font-bold text-[#ffbb29]">#{i + 1}</legend>}
@@ -203,8 +233,25 @@ export function IncomeDialog({ data, server, action, close }: Props & { action: 
                     <Input label="Quantity" type="number" required min={1} max={row.batch && row.batch.size - row.batch.start} value={row.quantity || ''}
                       onChange={v => update(row.id, { quantity: +v })} />
                     <Checkbox label="Sold" checked={row.status === 'sold'}
-                      onChange={sold => update(row.id, { status: sold ? 'sold' : 'listed' })} />
+                      onChange={sold => update(row.id, { status: sold ? 'sold' : 'listed', soldAt: sold ? currentMinute() : undefined })} />
                   </div>
+                  <div className="grid items-end gap-2 sm:grid-cols-[11rem_1fr_1fr]">
+                    <Choice label="Duration" options={durationOptions} value={String(row.hours)}
+                      onChange={value => update(row.id, { hours: value ? Number(value) : 48 })} />
+                    <IncomeTime label="Listed at" required value={row.listedAt} max={row.soldAt}
+                      change={listedAt => update(row.id, { listedAt })} />
+                    {row.status === 'sold'
+                      ? <IncomeTime label="Sold at" value={row.soldAt} required={action.type === 'add' || original?.status !== 'sold' || original.soldAt !== undefined}
+                          min={action.type === 'add' ? undefined : row.listedAt}
+                          change={soldAt => update(row.id, action.type === 'add' && soldAt !== undefined && row.listedAt !== undefined && soldAt < row.listedAt
+                            ? { soldAt, listedAt: soldAt } : { soldAt })} />
+                      : <div className="text-xs text-[#7cc8e8]">
+                          {expired ? 'Expired' : 'Expires'}
+                          <p className="text-sm text-[#dcf2ff]">{displayTime(expiresAt(row))}</p>
+                        </div>}
+                  </div>
+                  <p className="text-xs text-[#7cc8e8]">Listing fee · {fmt(listingFee(row))} ¤
+                    {row.feeAlreadyCounted && ' (included in the first sale)'}</p>
                   <Purchases key={JSON.stringify([row.item, row.server, row.quantity])}
                     row={row} catalog={materials[i]} change={patch => update(row.id, patch)}
                     plan={() => planPurchases(findItem(catalog, row.item, row.server)!.id,
@@ -214,8 +261,8 @@ export function IncomeDialog({ data, server, action, close }: Props & { action: 
                       GTN fee per unit {price > 0 && `(${tax}%)`} · {fromNet && price > 0 && '≈ '}{fmt(fee)} ¤
                     </span>
                     <span className="flex items-center gap-2 text-[#b2eaff]">
-                      {row.status === 'sold' ? 'Profit' : 'Potential profit'}
-                      <span className="text-base"><ProfitAmount value={profit(fromUnitDraft(row))} /></span>
+                      {row.status === 'sold' || expired ? 'Profit' : 'Potential profit'}
+                      <span className="text-base"><ProfitAmount value={expired ? 0 - listingFee(row) : profit(fromUnitDraft(row))} /></span>
                     </span>
                   </div>
                   {rows.length > 1 && <Button className="text-xs" onClick={() => setDrafts(drafts.filter(r => r.id !== row.id))}>Remove</Button>}
@@ -263,13 +310,17 @@ export function Income(props: Props) {
   const catalog = useItemCatalog(props.data)
   const [action, setAction] = useState<Action>()
   const [server, setServer] = useState<string | null>(null)
-  const [status, setStatus] = useState<Entry['status'] | null>(null)
+  const [status, setStatus] = useState<IncomeStatus | null>(null)
+  const [from, setFrom] = useState<number>()
+  const [to, setTo] = useState<number>()
+  const now = useCurrentMinute()
   const [search, setSearch] = useState('')
   if (!entries) return <p role="alert" className="text-amber-300">Cannot read income records from browser storage.</p>
   const servers = new Set(props.data.books.map(book => book.server.name))
   for (const entry of entries) servers.add(entry.server)
   if (server) servers.add(server)
-  const { rows, net, listed, potential } = incomeView(entries, server, search, status)
+  const { rows, net, listed, potential } = incomeView(entries, server, search, status, now, from, to)
+  const fees = rows.reduce((sum, row) => sum + listingFee(row), 0)
   const spent = rows.reduce((sum, row) => row.status === 'sold' ? sum + expenses(row) : sum, 0)
   return (
     <ScrollArea axis="vertical" className="min-h-0 flex-1">
@@ -278,7 +329,7 @@ export function Income(props: Props) {
           <div>
             <h2 className="font-sans text-xs tracking-widest text-[#7cc8e8] uppercase">Net profit</h2>
             <span className="text-2xl tabular-nums"><ProfitAmount value={net} /></span>
-            {spent > 0 && <p className="text-xs text-[#93b5cd]">Net income {fmt(net + spent)} ¤ · Purchases {fmt(spent)} ¤</p>}
+            <p className="text-xs text-[#93b5cd]">Net income {fmt(net + spent + fees)} ¤ · Purchases {fmt(spent)} ¤ · Listing fees {fmt(fees)} ¤</p>
           </div>
           <div>
             <p className="text-xs tracking-widest text-[#7cc8e8] uppercase">Units listed</p>
@@ -290,49 +341,94 @@ export function Income(props: Props) {
           </div>
           <Button className={primary + ' sm:ml-auto'} onClick={() => setAction({ type: 'add' })}>+ Add entries</Button>
         </div>
-        <div className="mb-3 grid grid-cols-2 items-end gap-2 sm:grid-cols-[12rem_10rem_minmax(0,20rem)]">
+        <div className="mb-3 grid grid-cols-2 items-end gap-2 lg:grid-cols-[12rem_9rem_1fr_13rem_13rem]">
           <Choice label="Server" options={Array.from(servers, name => ({ value: name, label: name }))}
             placeholder="All servers" value={server} onChange={setServer} />
           <Choice label="Status" placeholder="All" value={status}
-            options={[{ value: 'all', label: 'All' }, { value: 'listed', label: 'Listed' }, { value: 'sold', label: 'Sold' }]}
-            onChange={value => setStatus(value === 'listed' || value === 'sold' ? value : null)} />
-          <ItemFilter className="max-sm:col-span-full" label="Item name" value={search} change={setSearch}
+            options={[{ value: 'all', label: 'All' }, { value: 'listed', label: 'Listed' }, { value: 'sold', label: 'Sold' }, { value: 'expired', label: 'Expired' }]}
+            onChange={value => setStatus(value === 'listed' || value === 'sold' || value === 'expired' ? value : null)} />
+          <ItemFilter className="max-lg:col-span-full" label="Item name" value={search} change={setSearch}
             rows={rows} option={({ item, server }) => ({ name: item, product: findItem(catalog, item, server) })} />
+          <IncomeTime label="From" value={from} max={to} change={setFrom} />
+          <IncomeTime label="To" value={to} min={from} change={setTo} />
         </div>
+        {(from !== undefined || to !== undefined) && <div className="mb-3 flex items-center gap-3 text-xs text-[#93b5cd]">
+          {from !== undefined && to !== undefined && from > to ? 'From must be earlier than To.' : 'Local time · Sale date for sold items, listing date otherwise.'}
+          <Button onClick={() => { setFrom(undefined); setTo(undefined) }}>Clear dates</Button>
+        </div>}
         <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
           <h3 className="font-sans font-bold tracking-wider text-[#ffbb29] uppercase">Listings & sales</h3>
-          <span className="text-xs text-[#93b5cd]">{server || search.trim() || status ? 'Filtered totals' : 'All servers'} · Saved in this browser</span>
+          <span className="text-xs text-[#93b5cd]">{server || search.trim() || status || from !== undefined || to !== undefined ? 'Filtered totals' : 'All servers'} · Saved in this browser</span>
         </div>
         <div className="divide-y divide-[#103349] rounded border border-[#164d6e] bg-[#00060b]">
           {!entries.length && <p className="px-3 py-10 text-center text-[#93b5cd]">Add a listing or a completed sale to start tracking income.</p>}
           {!!entries.length && !rows.length && <p className="px-3 py-10 text-center text-[#93b5cd]">No listings or sales match these filters.</p>}
-          {rows.map(entry => (
-            <article key={entry.id} className="grid grid-cols-2 items-center gap-3 p-3 wrap-anywhere tabular-nums hover:bg-[#041c2b] sm:grid-cols-4 xl:grid-cols-[minmax(0,1fr)_4rem_4.5rem_7rem_8rem_7rem_8rem_15.5rem]">
-              <div className="flex items-center gap-2 max-xl:col-span-2">
-                <ItemIcon compact item={findItem(catalog, entry.item, entry.server)} />
-                <div className="min-w-0">
-                  <strong className="wrap-anywhere text-[#f4fbff]">{entry.item}</strong>
-                  <p className="text-xs wrap-anywhere text-[#93b5cd]">{entry.server}</p>
-                </div>
-              </div>
-              <span className={entry.status === 'listed' ? 'text-[#ffbb29]' : 'text-[#92ffc3]'}>{entry.status === 'listed' ? 'Listed' : 'Sold'}</span>
-              <div><p className="text-xs text-[#7cc8e8]">Quantity</p>{fmt(entry.quantity)}</div>
-              <UnitPrices entry={entry} />
-              <div>
-                <p className="text-xs text-[#7cc8e8]">{entry.status === 'sold' ? 'Profit' : 'Potential profit'}</p>
-                <ProfitAmount value={profit(entry)} />
-                {!!entry.purchases?.length && <p className="text-xs text-[#93b5cd]">Cost {fmt(expenses(entry))} ¤</p>}
-              </div>
-              <div className="flex flex-wrap justify-end gap-1.5 max-xl:col-span-full">
-                {entry.status === 'listed' && <Button className={primary} onClick={() => setAction({ type: 'sell', entry })}>Mark sold</Button>}
-                <Button onClick={() => setAction({ type: 'edit', entry })}>Edit</Button>
-                <Button onClick={() => setAction({ type: 'delete', entry })}>Delete</Button>
-              </div>
-            </article>
-          ))}
+          {Array.from(groupHistory(rows), ([name, history]) =>
+            <ItemHistory key={name} history={history} now={now} catalog={catalog} setAction={setAction} />)}
         </div>
       </section>
       {action && <IncomeDialog {...props} server={server ?? props.server} action={action} close={() => setAction(undefined)} />}
     </ScrollArea>
+  )
+}
+
+function ItemHistory({ history, now, catalog, setAction }: {
+  history: Entry[]
+  now: number
+  catalog: Catalog
+  setAction: (action: Action) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const first = history[0]
+  const { net, listed, potential } = incomeView(history, null, '', null, now)
+  const units = (status: IncomeStatus) => history.reduce((sum, row) =>
+    sum + (incomeStatus(row, now) === status ? row.quantity : 0), 0)
+  return (
+    <section className="tabular-nums">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
+        className="grid w-full grid-cols-2 items-center gap-3 p-3 text-left hover:bg-[#073044] sm:grid-cols-[minmax(0,2fr)_1fr_1fr_1fr_1fr]">
+        <span className="flex items-center gap-2 max-sm:col-span-full">
+          <span aria-hidden className="text-[#7cc8e8]">{open ? '▼' : '▶'}</span>
+          <ItemIcon compact item={findItem(catalog, first.item, first.server)} />
+          <span className="min-w-0">
+            <strong className="block wrap-anywhere text-[#f4fbff]">{first.item}</strong>
+            <span className="text-xs text-[#93b5cd]">History ({fmt(history.length)}) · Expired {fmt(units('expired'))}</span>
+          </span>
+        </span>
+        <span><span className="block text-xs text-[#7cc8e8]">Units sold</span>{fmt(units('sold'))}</span>
+        <span><span className="block text-xs text-[#7cc8e8]">Units listed</span>{fmt(listed)}</span>
+        <span><span className="block text-xs text-[#7cc8e8]">Net profit</span><ProfitAmount value={net} /></span>
+        <span><span className="block text-xs text-[#7cc8e8]">Potential profit</span>{fmt(potential)} ¤</span>
+      </button>
+      {open && history.map(entry => {
+        const status = incomeStatus(entry, now)
+        const duration = durations.find(d => d.hours === entry.hours)
+        return (
+          <article key={entry.id} className="grid grid-cols-2 items-center gap-3 border-t border-[#164d6e] bg-[#041623] p-3 text-sm wrap-anywhere sm:grid-cols-4 xl:grid-cols-[minmax(0,1fr)_4.5rem_6rem_8rem_6rem_8rem_15.5rem]">
+            <div className="text-xs text-[#93b5cd] max-xl:col-span-2">
+              <strong className={status === 'expired' ? 'text-rose-300' : status === 'sold' ? 'text-[#92ffc3]' : 'text-[#ffbb29]'}>
+                {status === 'expired' ? 'Expired' : status === 'sold' ? 'Sold' : 'Listed'}
+              </strong> · {entry.server}
+              <p>Listed {displayTime(entry.listedAt)}</p>
+              <p className="text-[#dcf2ff]">{status === 'sold' ? 'Sold ' + displayTime(entry.soldAt)
+                : (status === 'expired' ? 'Expired ' : 'Expires ') + displayTime(expiresAt(entry))}</p>
+              <p>{duration?.label} · Listing fee {fmt(listingFee(entry))} ¤</p>
+            </div>
+            <div><p className="text-xs text-[#7cc8e8]">Quantity</p>{fmt(entry.quantity)}</div>
+            <UnitPrices entry={entry} />
+            <div>
+              <p className="text-xs text-[#7cc8e8]">{status === 'listed' ? 'Potential profit' : 'Profit'}</p>
+              <ProfitAmount value={status === 'expired' ? 0 - listingFee(entry) : profit(entry)} />
+              {!!entry.purchases?.length && <p className="text-xs text-[#93b5cd]">Cost {fmt(expenses(entry))} ¤</p>}
+            </div>
+            <div className="flex flex-wrap justify-end gap-1.5 max-xl:col-span-full">
+              {entry.status === 'listed' && <Button className={primary} onClick={() => setAction({ type: 'sell', entry })}>Mark sold</Button>}
+              <Button onClick={() => setAction({ type: 'edit', entry })}>Edit</Button>
+              <Button onClick={() => setAction({ type: 'delete', entry })}>Delete</Button>
+            </div>
+          </article>
+        )
+      })}
+    </section>
   )
 }
