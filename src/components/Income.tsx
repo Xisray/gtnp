@@ -5,6 +5,7 @@ import { fmt } from '../columns'
 import type { Data } from '../data'
 import { expenses, fromUnitDraft, incomeView, netTotal, profit, revise, sell, toUnitDraft, unitAmounts, validateBatch, type Entry, type Purchase } from '../income'
 import { planPurchases } from '../purchasePlan'
+import { purchaseSummary } from '../purchaseSummary'
 import { saveIncome, useIncome } from '../incomeStorage'
 import { Checkbox } from './Checkbox'
 import { Button } from './Button'
@@ -64,6 +65,7 @@ function Purchases({ row, catalog, change, plan }: {
   const [prices, setPrices] = useState(() => purchases.map(p =>
     isResale(p) && p.total % p.quantity === 0 ? p.total / p.quantity : undefined))
   if (!catalog.names.size && !purchases.length) return null
+  const summary = purchaseSummary(purchases)
   function fill() {
     try {
       const result = plan()
@@ -96,7 +98,7 @@ function Purchases({ row, catalog, change, plan }: {
   return (
     <div className="space-y-2 border-t border-[#164d6e] pt-2">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="mr-auto text-sm text-[#7cc8e8]">Purchases · {fmt(expenses(row))} ¤</span>
+        <span className="mr-auto text-sm text-[#7cc8e8]">Purchases{row.batch && ` · Entry cost ${fmt(expenses(row))} ¤`}</span>
         {catalog.names.size > 1 && <Button className="text-xs" onClick={fill}
           disabled={!row.server || !Number.isSafeInteger(row.quantity) || row.quantity < 1}
           title="Calculate quantities and estimated totals at Lowest on the selected server">
@@ -135,6 +137,33 @@ function Purchases({ row, catalog, change, plan }: {
           )}
         </div>
       ))}
+      {summary.items.length > 0 && (
+        <table aria-label="Purchase summary" className="w-full text-right text-sm tabular-nums">
+          <thead className="text-xs uppercase text-[#7cc8e8]">
+            <tr>
+              <th className="text-left">Purchased item</th>
+              <th className="px-2">Quantity</th>
+              <th>Total spent</th>
+            </tr>
+          </thead>
+          <tbody>
+            {summary.items.map(p => (
+              <tr key={p.item}>
+                <th scope="row" className="text-left font-normal wrap-anywhere">{p.item}</th>
+                <td className="px-2">{fmt(p.quantity)}</td>
+                <td>{fmt(p.total)} ¤</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot className="border-t border-[#164d6e] font-bold text-[#92ffc3]">
+            <tr>
+              <th scope="row" className="pt-1 text-left">Grand total</th>
+              <td className="px-2 pt-1">{fmt(summary.quantity)}</td>
+              <td className="pt-1">{fmt(summary.total)} ¤</td>
+            </tr>
+          </tfoot>
+        </table>
+      )}
     </div>
   )
 }

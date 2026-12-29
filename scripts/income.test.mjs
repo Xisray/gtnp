@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { indexMaterials, itemKey, purchaseCatalog, suggestedPrice } from '../src/useItemCatalog.ts'
 import { planPurchases } from '../src/purchasePlan.ts'
+import { purchaseSummary } from '../src/purchaseSummary.ts'
 import { unitSale } from '../src/profit.ts'
 import { expiresAt, incomeStatus, listingFee, migrateIncome } from '../src/income.ts'
 import { expenses, profit, fromUnitDraft, income, incomeView, groupHistory, netTotal, parseEntries, revise, sell, toUnitDraft, unitAmounts, validateBatch } from '../src/income.ts'
@@ -11,6 +12,18 @@ const sold = { id: '2', item: 'Metal', server: 'Darth Malgus', price: 125, quant
 
 const start = Date.UTC(2026, 11, 28, 12, 30)
 const hour = 3600000
+
+test('Purchase summary groups repeated items and counts only named purchases', () => {
+  const item = 'Green Opaque Crystal'
+  const lines = [5, 3, 23, 12].map((quantity, i) => ({ item, quantity, total: quantity * (i + 1) }))
+  const crystal = { item, quantity: 43, total: 128 }
+  assert.deepEqual(purchaseSummary(lines), { items: [crystal], quantity: 43, total: 128 })
+  const metal = { item: 'Metal', quantity: 2, total: 50 }
+  lines.splice(1, 0, metal)
+  lines[2].item = ' green  opaque crystal '
+  lines.push({ item: '', quantity: 1, total: 0 })
+  assert.deepEqual(purchaseSummary(lines), { items: [crystal, metal], quantity: 45, total: 178 })
+})
 
 test('First open dates old records once without inventing a sale time', () => {
   const rows = migrateIncome([listed, sold], start)
